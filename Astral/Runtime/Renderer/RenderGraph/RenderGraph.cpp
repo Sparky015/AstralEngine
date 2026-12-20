@@ -347,7 +347,7 @@ namespace Astral {
             }
         }
 
-        ASSERT(m_ExecutionOrder.size() == m_RenderGraph.NumOfVertices(), "Cycle detected in render graph!")
+        ASSERT(m_ExecutionOrder.size() == visitedNodes.size(), "Cycle detected in render graph!")
     }
 
 
