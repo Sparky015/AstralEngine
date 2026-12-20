@@ -192,22 +192,39 @@ namespace Astral {
 
         uint32 maxFramesInFlight = RendererAPI::GetDevice().GetSwapchain().GetNumberOfImages();
         outRenderGraph.BeginBuildingRenderGraph(maxFramesInFlight, "World Rendering");
-        outRenderGraph.AddPass(geometryPass);
-        outRenderGraph.AddPass(shadowMapPass);
-        outRenderGraph.AddPass(lightingPass);
-        outRenderGraph.AddPass(environmentMapPass);
-        outRenderGraph.AddOutputPass(tonemappingPass);
 
         switch (rendererSettings.DebugView)
         {
-            case RendererDebugView::NONE: outRenderGraph.SetOutputAttachment(tonemappingPass, "Tonemapping_Output_Buffer", outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_ALBEDO:
+            case RendererDebugView::GBUFFER_ROUGHNESS:
+            case RendererDebugView::GBUFFER_METALLIC:
+            case RendererDebugView::GBUFFER_EMISSION:
+            case RendererDebugView::GBUFFER_NORMAL:
+                outRenderGraph.AddOutputPass(geometryPass);
+                break;
+            default:
+                outRenderGraph.AddPass(geometryPass);
+                break;
+        }
+
+        outRenderGraph.AddPass(shadowMapPass);
+        outRenderGraph.AddPass(lightingPass);
+        outRenderGraph.AddPass(environmentMapPass);
+
+
+        switch (rendererSettings.DebugView)
+        {
             case RendererDebugView::GBUFFER_ALBEDO: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Albedo", outputAttachmentDimensions); break;
             case RendererDebugView::GBUFFER_ROUGHNESS: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Roughness", outputAttachmentDimensions); break;
             case RendererDebugView::GBUFFER_METALLIC: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Metallic", outputAttachmentDimensions); break;
             case RendererDebugView::GBUFFER_EMISSION: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Emission", outputAttachmentDimensions); break;
             case RendererDebugView::GBUFFER_NORMAL: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Normals", outputAttachmentDimensions); break;
             case RendererDebugView::DEPTH: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Depth_Buffer", outputAttachmentDimensions); break;
-            default: outRenderGraph.SetOutputAttachment(tonemappingPass, "Tonemapping_Output_Buffer", outputAttachmentDimensions); break;
+
+            case RendererDebugView::NONE:
+            default:
+                outRenderGraph.AddOutputPass(tonemappingPass);
+                outRenderGraph.SetOutputAttachment(tonemappingPass, "Tonemapping_Output_Buffer", outputAttachmentDimensions); break;
         }
 
         outRenderGraph.EndBuildingRenderGraph();
