@@ -76,7 +76,6 @@ jobs:
     - name: Install Vulkan SDK
       uses: jakoch/install-vulkan-sdk-action@v1
       with:
-        vulkan_version: 1.4.350.0
         optional_components: com.lunarg.vulkan.debug, com.lunarg.vulkan.vma
         install_runtime: true
         cache: true
@@ -149,7 +148,6 @@ jobs:
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
-          vulkan_version: 1.4.350.0
           optional_components: com.lunarg.vulkan.debug, com.lunarg.vulkan.vma
           install_runtime: true
           cache: true
