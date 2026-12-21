@@ -29,9 +29,6 @@ namespace Astral {
     {
     public:
 
-        // TODO: Add support for adding buffers as a resource to a render pass
-        // TODO: Add support for texture aliasing
-
         /**
          * @brief Marks the beginning of calls to collect render passes and other information to build the render graph
          * @param maxFramesInFlight The max frames in flight
@@ -101,9 +98,11 @@ namespace Astral {
          */
         struct RenderPassResources
         {
-            DescriptorSetHandle ReadAttachmentDescriptorSet;
-            std::vector<AttachmentResource> AttachmentResources;
-            std::vector<TextureHandle> AttachmentTextures;
+            DescriptorSetHandle DescriptorSet;
+            std::vector<AttachmentResource> RenderPassAttachmentResources;
+            std::vector<TextureHandle> RenderPassAttachmentTextures;
+            std::vector<TextureHandle> StorageTextures;
+            std::vector<BufferHandle> BufferResources;
         };
 
         /**
@@ -134,6 +133,11 @@ namespace Astral {
         void TransitionAttachmentsToOptimalLayouts(CommandBufferHandle commandBuffer, const RenderGraphPass& pass, uint32 swapchainImageIndex);
 
         /**
+         * @brief Manages the synchronization before execution of a render graph pass
+         */
+        void SynchronizeBuffersAndStorageTextures(CommandBufferHandle commandBuffer, const RenderGraphPass& pass, uint32 swapchainImageIndex);
+
+        /**
          * @brief Updates the output attachment resource references with the current frame's output attachment texture
          */
         void UpdateOutputAttachmentResourceReferences(const TextureHandle& outputAttachmentTexture, uint32 swapchainImageIndex);
@@ -146,7 +150,32 @@ namespace Astral {
         /**
          * @brief Creates the RHI render pass object for each render pass
          */
-        void BuildRenderPassResources();
+        void BuildRenderGraphResources();
+
+        /**
+         * @brief Creates the attachment textures for all render passes in the Render Graph
+         */
+        void BuildRenderPassAttachmentTextures(PassIndex renderPassIndex);
+
+        /**
+         * @brief Creates the storage textures for all render passes in the Render Graph
+         */
+        void BuildRenderPassStorageTextures(PassIndex renderPassIndex);
+
+        /**
+         * @brief Creates the buffers for all render passes in the Render Graph
+         */
+        void BuildRenderPassBuffers(PassIndex renderPassIndex);
+
+        /**
+        * @brief Builds the render pass attachment resources for all render passes in the Render Graph
+        */
+        void BuildRenderPassAttachmentResources(PassIndex renderPassIndex);
+
+        /**
+         * @brief Creates the descriptor sets for all render passes in the Render Graph
+         */
+        void BuildRenderPassDescriptorSets(PassIndex renderPassIndex);
 
         /**
          * @brief Gets the render pass index from a @ref RenderGraphPass instance

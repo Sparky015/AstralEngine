@@ -14,33 +14,99 @@ namespace Astral {
         m_Callback(callback)
     {}
 
-    bool RenderGraphPass::ExternalAttachment::operator==(const ExternalAttachment& other) const noexcept
+    bool RenderGraphPass::ExternalResource::operator==(const ExternalResource& other) const noexcept
     {
         return OwningPass == other.OwningPass && Name == other.Name && OptimalImageLayout == other.OptimalImageLayout;
     }
 
 
-    void RenderGraphPass::LinkReadInputAttachment(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
+    void RenderGraphPass::ReadStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
     {
-        ExternalAttachment externalAttachment = {
+        ExternalResource externalAttachment = {
             .OwningPass = owningSubpass,
             .Name = name,
             .OptimalImageLayout = optimalImageLayout,
         };
 
-        m_ReadInputAttachments.push_back(externalAttachment);
+        m_StandardTextureReadAttachments.push_back(externalAttachment);
     }
 
 
-    void RenderGraphPass::LinkWriteInputAttachment(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
+    void RenderGraphPass::WriteStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
     {
-        ExternalAttachment externalAttachment = {
+        ExternalResource externalAttachment = {
             .OwningPass = owningSubpass,
             .Name = name,
             .OptimalImageLayout = optimalImageLayout,
         };
 
-        m_WriteInputAttachments.push_back(externalAttachment);
+        m_StandardTextureWriteAttachments.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::ReadStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalStorageTextureReads.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::WriteStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalStorageTextureWrites.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::ReadStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalStorageBufferReads.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::WriteStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalStorageBufferWrites.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::ReadUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalUniformBufferReads.push_back(externalAttachment);
+    }
+
+
+    void RenderGraphPass::WriteUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    {
+        ExternalResource externalAttachment = {
+            .OwningPass = owningSubpass,
+            .Name = name,
+        };
+
+        m_ExternalUniformBufferWrites.push_back(externalAttachment);
     }
 
 
@@ -55,9 +121,9 @@ namespace Astral {
             .LastKnownLayout = attachmentDescription.InitialLayout
         };
 
-        m_Attachments.push_back(localAttachment);
+        m_LocalAttachments.push_back(localAttachment);
 
-        AttachmentIndex attachmentIndex = m_Attachments.size() - 1;
+        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
         m_ColorAttachments.push_back(attachmentIndex);
     }
 
@@ -73,9 +139,9 @@ namespace Astral {
             .LastKnownLayout = attachmentDescription.InitialLayout
         };
 
-        m_Attachments.push_back(localAttachment);
+        m_LocalAttachments.push_back(localAttachment);
 
-        AttachmentIndex attachmentIndex = m_Attachments.size() - 1;
+        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
         m_ResolveAttachments.push_back(attachmentIndex);
     }
 
@@ -91,18 +157,73 @@ namespace Astral {
             .LastKnownLayout = attachmentDescription.InitialLayout
         };
 
-        m_Attachments.push_back(localAttachment);
+        m_LocalAttachments.push_back(localAttachment);
 
-        AttachmentIndex attachmentIndex = m_Attachments.size() - 1;
+        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
         m_DepthStencilAttachment = attachmentIndex;
     }
 
 
-    AttachmentIndex RenderGraphPass::GetLocalAttachment(const std::string_view& name) const
+    void RenderGraphPass::CreateStorageImage(const RenderPassStorageImageDescription& storageImageDescription, const std::string_view& name)
     {
-        for (int i = 0; i < m_Attachments.size(); i++)
+        m_StorageImages.push_back(storageImageDescription);
+        m_StorageImages.back().Name = name;
+    }
+
+
+    void RenderGraphPass::CreateStorageBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name)
+    {
+        RenderPassBufferDescription storageBufferDescription = {
+            .Length = size,
+            .MemoryType = memoryType,
+            .Name = name,
+            .BufferType = RenderGraphBufferType::STORAGE
+        };
+
+        m_Buffers.push_back(storageBufferDescription);
+    }
+
+
+    void RenderGraphPass::CreateUniformBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name)
+    {
+        RenderPassBufferDescription uniformBufferDescription = {
+            .Length = size,
+            .MemoryType = memoryType,
+            .Name = name,
+            .BufferType = RenderGraphBufferType::UNIFORM
+        };
+
+        m_Buffers.push_back(uniformBufferDescription);
+    }
+
+
+    const std::vector<RenderGraphPass::RenderPassStorageImageDescription>& RenderGraphPass::GetLocalStorageTextures() const
+    {
+        return m_StorageImages;
+    }
+
+
+    const std::vector<RenderGraphPass::RenderPassBufferDescription>& RenderGraphPass::GetLocalBuffers() const
+    {
+        return m_Buffers;
+    }
+
+
+    AttachmentIndex RenderGraphPass::GetLocalResource(const std::string_view& name) const
+    {
+        for (int i = 0; i < m_LocalAttachments.size(); i++)
         {
-            if (m_Attachments[i].Name == name) { return i; }
+            if (m_LocalAttachments[i].Name == name) { return i; }
+        }
+
+        for (int i = 0; i < m_StorageImages.size(); i++)
+        {
+            if (m_StorageImages[i].Name == name) { return i; }
+        }
+
+        for (int i = 0; i < m_StorageImages.size(); i++)
+        {
+            if (m_Buffers[i].Name == name) { return i; }
         }
 
         return NullAttachmentIndex;
@@ -117,8 +238,8 @@ namespace Astral {
 
     bool RenderGraphPass::operator==(const RenderGraphPass& other) const noexcept
     {
-        return m_Attachments == other.m_Attachments &&
-                m_ReadInputAttachments == other.m_ReadInputAttachments &&
+        return m_LocalAttachments == other.m_LocalAttachments &&
+                m_StandardTextureReadAttachments == other.m_StandardTextureReadAttachments &&
                 m_ColorAttachments == other.m_ColorAttachments &&
                 m_ResolveAttachments == other.m_ResolveAttachments &&
                 m_DepthStencilAttachment == other.m_DepthStencilAttachment;

@@ -73,7 +73,7 @@ namespace Astral {
         SolveRenderPassExecutionOrder();
         CompileRenderPassBarriers();
         BuildRenderPassObjects();
-        BuildRenderPassResources();
+        BuildRenderGraphResources();
     }
 
 
@@ -109,17 +109,18 @@ namespace Astral {
 
                     RenderGraphPassExecutionContext executionContext = {};
                     executionContext.RenderPass = rhiRenderPass;
-                    executionContext.ReadAttachments = renderPassResource.ReadAttachmentDescriptorSet;
+                    executionContext.ReadAttachments = renderPassResource.DescriptorSet;
                     executionContext.ViewportSize = m_OutputAttachmentDimensions;
                     executionContext.CommandBuffer = renderPassCommandBuffer;
 
                     renderPassCommandBuffer->BeginLabel(m_DebugName, Vec4(1.0 , 1.0, 0, 1.0));
 
+                    // Barriers
                     TransitionAttachmentsToOptimalLayouts(renderPassCommandBuffer, pass, swapchainImageIndex);
                     TransitionReadAttachmentLayouts(renderPassCommandBuffer, pass, swapchainImageIndex);
 
                     renderPassCommandBuffer->BeginLabel(pass.GetName(), Vec4(1.0 , 0.0, 1.0, 1.0));
-                    renderPassCommandBuffer->BeginRenderPass(rhiRenderPass, renderPassResource.AttachmentResources);
+                    renderPassCommandBuffer->BeginRenderPass(rhiRenderPass, renderPassResource.RenderPassAttachmentResources);
 
                     pass.Execute(executionContext, sharedFrameContext);
 
@@ -147,17 +148,17 @@ namespace Astral {
             const RenderGraphPass& pass = m_Passes[renderPassIndex];
             RenderPassResources& renderPassResource = m_RenderPassResources[renderPassIndex][swapchainImageIndex];
 
-            for (size_t j = 0; j < renderPassResource.AttachmentTextures.size(); j++)
+            for (size_t j = 0; j < renderPassResource.RenderPassAttachmentTextures.size(); j++)
             {
-                TextureHandle attachmentTexture = renderPassResource.AttachmentTextures[j];
+                TextureHandle attachmentTexture = renderPassResource.RenderPassAttachmentTextures[j];
 
-                if (attachmentTexture->GetLayout() == pass.GetAttachments()[j].InitialLayout) { continue; }
+                if (attachmentTexture->GetLayout() == pass.GetLocalAttachments()[j].InitialLayout) { continue; }
 
                 ImageMemoryBarrier imageMemoryBarrier = {};
                 imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_SHADER_READ_BIT | ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
                 imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT | ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
                 imageMemoryBarrier.OldLayout = attachmentTexture->GetLayout();
-                imageMemoryBarrier.NewLayout = pass.GetAttachments()[j].InitialLayout;
+                imageMemoryBarrier.NewLayout = pass.GetLocalAttachments()[j].InitialLayout;
                 imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
                 imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
                 imageMemoryBarrier.Image = attachmentTexture;
@@ -192,7 +193,7 @@ namespace Astral {
         AddRenderGraphResourcesToHold();
 
         m_RenderPassResources.clear();
-        BuildRenderPassResources();
+        BuildRenderGraphResources();
     }
 
 
@@ -211,18 +212,60 @@ namespace Astral {
         // Converting each external attachment to all render passes to point to the render graph owned render pass instances
         for (size_t renderPassIndex = 0; renderPassIndex < m_Passes.size(); renderPassIndex++)
         {
-            for (RenderGraphPass::ExternalAttachment& externalAttachment : m_Passes[renderPassIndex].GetReadInputAttachments())
+            for (RenderGraphPass::ExternalResource& externalAttachment : m_Passes[renderPassIndex].GetExternalStandardTextureReads())
             {
                 PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
                 ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
                 externalAttachment.OwningPass = &m_Passes[externalPassIndex];
             }
 
-            for (RenderGraphPass::ExternalAttachment& externalAttachment : m_Passes[renderPassIndex].GetWriteInputAttachments())
+            for (RenderGraphPass::ExternalResource& externalAttachment : m_Passes[renderPassIndex].GetExternalStandardTextureWrites())
             {
                 PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
                 ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
                 externalAttachment.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalStorageTextureReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalStorageTextureWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalStorageBufferReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalStorageBufferWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalUniformBufferReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
+            }
+
+            for (RenderGraphPass::ExternalResource& externalResource : m_Passes[renderPassIndex].GetExternalUniformBufferWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalResource.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                externalResource.OwningPass = &m_Passes[externalPassIndex];
             }
 
             for (RenderGraphPass*& dependentPass : m_Passes[renderPassIndex].GetExplicitDependencies())
@@ -246,34 +289,27 @@ namespace Astral {
         {
             const RenderGraphPass& consumingPass = m_Passes[i];
 
-            for (const RenderGraphPass::ExternalAttachment& externalAttachment : consumingPass.GetReadInputAttachments())
+            const std::initializer_list<std::vector<RenderGraphPass::ExternalResource>>& externalResourceAccesses = { consumingPass.GetExternalStandardTextureReads(), consumingPass.GetExternalStandardTextureWrites(),
+                                                                                                                      consumingPass.GetExternalStorageTextureReads(), consumingPass.GetExternalStorageTextureWrites(),
+                                                                                                                      consumingPass.GetExternalStorageBufferReads(), consumingPass.GetExternalStorageBufferWrites(),
+                                                                                                                      consumingPass.GetExternalUniformBufferReads(), consumingPass.GetExternalUniformBufferWrites()};
+
+            for (const std::vector<RenderGraphPass::ExternalResource>& externalResources : externalResourceAccesses)
             {
-                const std::string_view& inputAttachmentName = externalAttachment.Name;
-                RenderGraphPass& producerPassScopeLocal = *externalAttachment.OwningPass;
-                AttachmentIndex localAttachmentIndex = producerPassScopeLocal.GetLocalAttachment(inputAttachmentName);
-                ASSERT(localAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << inputAttachmentName << "!")
+                for (const RenderGraphPass::ExternalResource& externalAttachment : externalResources)
+                {
+                    const std::string_view& inputAttachmentName = externalAttachment.Name;
+                    RenderGraphPass& producerPassScopeLocal = *externalAttachment.OwningPass;
+                    AttachmentIndex localAttachmentIndex = producerPassScopeLocal.GetLocalResource(inputAttachmentName);
+                    ASSERT(localAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << inputAttachmentName << "!")
 
-                PassIndex externalRenderPassIndex = GetRenderPassIndex(producerPassScopeLocal);
-                ASSERT(externalRenderPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+                    PassIndex externalRenderPassIndex = GetRenderPassIndex(producerPassScopeLocal);
+                    ASSERT(externalRenderPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
-                DirectedGraph<PassIndex>::Vertex& producingPassNode = m_RenderPassNodes[externalRenderPassIndex];
-                DirectedGraph<PassIndex>::Vertex& consumingPassNode = m_RenderPassNodes[i];
-                consumingPassNode.AddEdge(producingPassNode, externalRenderPassIndex); // User node depends on origin node
-            }
-
-            for (const RenderGraphPass::ExternalAttachment& externalAttachment : consumingPass.GetWriteInputAttachments())
-            {
-                const std::string_view& inputAttachmentName = externalAttachment.Name;
-                RenderGraphPass& producerPassScopeLocal = *externalAttachment.OwningPass;
-                AttachmentIndex localAttachmentIndex = producerPassScopeLocal.GetLocalAttachment(inputAttachmentName);
-                ASSERT(localAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << inputAttachmentName << "!")
-
-                PassIndex externalRenderPassIndex = GetRenderPassIndex(producerPassScopeLocal);
-                ASSERT(externalRenderPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
-
-                DirectedGraph<PassIndex>::Vertex& producingPassNode = m_RenderPassNodes[externalRenderPassIndex];
-                DirectedGraph<PassIndex>::Vertex& consumingPassNode = m_RenderPassNodes[i];
-                consumingPassNode.AddEdge(producingPassNode, externalRenderPassIndex); // User node depends on origin node
+                    DirectedGraph<PassIndex>::Vertex& producingPassNode = m_RenderPassNodes[externalRenderPassIndex];
+                    DirectedGraph<PassIndex>::Vertex& consumingPassNode = m_RenderPassNodes[i];
+                    consumingPassNode.AddEdge(producingPassNode, externalRenderPassIndex); // User node depends on origin node
+                }
             }
 
             for (RenderGraphPass* dependentPass : consumingPass.GetExplicitDependencies())
@@ -360,15 +396,15 @@ namespace Astral {
         {
             const RenderGraphPass& consumingPass = m_Passes[consumingPassIndex];
 
-            for (const RenderGraphPass::ExternalAttachment& externalAttachment : consumingPass.GetReadInputAttachments())
+            for (const RenderGraphPass::ExternalResource& externalAttachment : consumingPass.GetExternalStandardTextureReads())
             {
                 const std::string_view& inputAttachmentName = externalAttachment.Name;
                 RenderGraphPass& producerPassScopeLocal = *externalAttachment.OwningPass;
-                AttachmentIndex localAttachmentIndex = producerPassScopeLocal.GetLocalAttachment(inputAttachmentName);
+                AttachmentIndex localAttachmentIndex = producerPassScopeLocal.GetLocalResource(inputAttachmentName);
                 ASSERT(localAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << inputAttachmentName << "!")
 
                 // Match the final layout of the producing render pass to the optimal layout of the consuming render pass
-                AttachmentDescription& producerAttachmentDesc = producerPassScopeLocal.GetAttachments()[localAttachmentIndex].AttachmentDescription;
+                AttachmentDescription& producerAttachmentDesc = producerPassScopeLocal.GetLocalAttachments()[localAttachmentIndex].AttachmentDescription;
                 producerAttachmentDesc.StoreOp = AttachmentStoreOp::STORE;
             }
         }
@@ -383,17 +419,17 @@ namespace Astral {
         pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         pipelineBarrier.DependencyFlags = DependencyFlags::BY_REGION_BIT;
 
-        for (const RenderGraphPass::ExternalAttachment& readInputAttachment : pass.GetReadInputAttachments())
+        for (const RenderGraphPass::ExternalResource& readInputAttachment : pass.GetExternalStandardTextureReads())
         {
             PassIndex externalPassIndex = GetRenderPassIndex(*readInputAttachment.OwningPass);
             ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
             const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
 
-            AttachmentIndex externalPassAttachmentIndex = readInputAttachment.OwningPass->GetLocalAttachment(readInputAttachment.Name);
+            AttachmentIndex externalPassAttachmentIndex = readInputAttachment.OwningPass->GetLocalResource(readInputAttachment.Name);
             ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << readInputAttachment.Name << "!")
 
-            TextureHandle externalAttachmentTexture = externalPassResources.AttachmentTextures[externalPassAttachmentIndex];
+            TextureHandle externalAttachmentTexture = externalPassResources.RenderPassAttachmentTextures[externalPassAttachmentIndex];
 
             if (externalAttachmentTexture->GetLayout() == ImageLayout::SHADER_READ_ONLY_OPTIMAL) { continue; }
 
@@ -427,17 +463,17 @@ namespace Astral {
         pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         pipelineBarrier.DependencyFlags = DependencyFlags::BY_REGION_BIT;
 
-        for (const RenderGraphPass::LocalAttachment& localAttachment : pass.GetAttachments())
+        for (const RenderGraphPass::LocalAttachment& localAttachment : pass.GetLocalAttachments())
         {
             PassIndex passIndex = GetRenderPassIndex(pass);
             ASSERT(passIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
             const RenderPassResources& localResources = m_RenderPassResources[passIndex][swapchainImageIndex];
 
-            AttachmentIndex localAttachmentIndex = pass.GetLocalAttachment(localAttachment.Name);
+            AttachmentIndex localAttachmentIndex = pass.GetLocalResource(localAttachment.Name);
             ASSERT(localAttachmentIndex != NullAttachmentIndex, "Render pass does not contain attachment by name " << localAttachment.Name << "!")
 
-            TextureHandle localAttachmentTexture = localResources.AttachmentTextures[localAttachmentIndex];
+            TextureHandle localAttachmentTexture = localResources.RenderPassAttachmentTextures[localAttachmentIndex];
 
             ImageMemoryBarrier imageMemoryBarrier = {};
             imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -458,17 +494,17 @@ namespace Astral {
             pipelineBarrier.ImageMemoryBarriers.push_back(imageMemoryBarrier);
         }
 
-        for (const RenderGraphPass::ExternalAttachment& writeInputAttachment : pass.GetWriteInputAttachments())
+        for (const RenderGraphPass::ExternalResource& writeInputAttachment : pass.GetExternalStandardTextureWrites())
         {
             PassIndex externalPassIndex = GetRenderPassIndex(*writeInputAttachment.OwningPass);
             ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
             const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
 
-            AttachmentIndex externalPassAttachmentIndex = writeInputAttachment.OwningPass->GetLocalAttachment(writeInputAttachment.Name);
+            AttachmentIndex externalPassAttachmentIndex = writeInputAttachment.OwningPass->GetLocalResource(writeInputAttachment.Name);
             ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << writeInputAttachment.Name << "!")
 
-            TextureHandle externalAttachmentTexture = externalPassResources.AttachmentTextures[externalPassAttachmentIndex];
+            TextureHandle externalAttachmentTexture = externalPassResources.RenderPassAttachmentTextures[externalPassAttachmentIndex];
 
             ImageMemoryBarrier imageMemoryBarrier = {};
             imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -493,19 +529,223 @@ namespace Astral {
     }
 
 
+    void RenderGraph::SynchronizeBuffersAndStorageTextures(CommandBufferHandle commandBuffer, const RenderGraphPass& pass, uint32 swapchainImageIndex)
+    {
+        PipelineBarrier pipelineBarrier = {};
+        pipelineBarrier.SourceStageMask = PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        pipelineBarrier.DependencyFlags = DependencyFlags::BY_REGION_BIT;
+
+        PassIndex passIndex = GetRenderPassIndex(pass);
+        ASSERT(passIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+        const RenderPassResources& localResources = m_RenderPassResources[passIndex][swapchainImageIndex];
+
+        for (const TextureHandle& storageTexture : localResources.StorageTextures)
+        {
+            ImageMemoryBarrier imageMemoryBarrier = {};
+            imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            imageMemoryBarrier.OldLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.NewLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.Image = storageTexture;
+            imageMemoryBarrier.ImageSubresourceRange = {
+                .AspectMask = storageTexture->GetImageAspect(),
+                .BaseMipLevel = 0,
+                .LevelCount = storageTexture->GetNumMipLevels(),
+                .BaseArrayLayer = 0,
+                .LayerCount = storageTexture->GetNumLayers()
+            };
+
+            pipelineBarrier.ImageMemoryBarriers.push_back(imageMemoryBarrier);
+        }
+
+        for (const BufferHandle& buffer : localResources.BufferResources)
+        {
+            BufferMemoryBarrier bufferMemoryBarrier = {};
+            bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.Buffer = buffer;
+            bufferMemoryBarrier.Size = buffer->GetAllocatedSize();
+            bufferMemoryBarrier.Offset = 0;
+
+            pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
+        }
+
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageTextureWrites())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const TextureHandle& externalAttachmentTexture = externalPassResources.StorageTextures[externalPassAttachmentIndex];
+
+            ImageMemoryBarrier imageMemoryBarrier = {};
+            imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            imageMemoryBarrier.OldLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.NewLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.Image = externalAttachmentTexture;
+            imageMemoryBarrier.ImageSubresourceRange = {
+                .AspectMask = externalAttachmentTexture->GetImageAspect(),
+                .BaseMipLevel = 0,
+                .LevelCount = externalAttachmentTexture->GetNumMipLevels(),
+                .BaseArrayLayer = 0,
+                .LayerCount = externalAttachmentTexture->GetNumLayers()
+            };
+
+            pipelineBarrier.ImageMemoryBarriers.push_back(imageMemoryBarrier);
+        }
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageTextureReads())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const TextureHandle& externalAttachmentTexture = externalPassResources.StorageTextures[externalPassAttachmentIndex];
+
+            ImageMemoryBarrier imageMemoryBarrier = {};
+            imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            imageMemoryBarrier.OldLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.NewLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.Image = externalAttachmentTexture;
+            imageMemoryBarrier.ImageSubresourceRange = {
+                .AspectMask = externalAttachmentTexture->GetImageAspect(),
+                .BaseMipLevel = 0,
+                .LevelCount = externalAttachmentTexture->GetNumMipLevels(),
+                .BaseArrayLayer = 0,
+                .LayerCount = externalAttachmentTexture->GetNumLayers()
+            };
+
+            pipelineBarrier.ImageMemoryBarriers.push_back(imageMemoryBarrier);
+        }
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageBufferWrites())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const BufferHandle& externalStorageBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+
+            BufferMemoryBarrier bufferMemoryBarrier = {};
+            bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.Buffer = externalStorageBuffer;
+            bufferMemoryBarrier.Size = externalStorageBuffer->GetAllocatedSize();
+            bufferMemoryBarrier.Offset = 0;
+
+            pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
+        }
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageBufferReads())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const BufferHandle& externalStorageBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+            BufferMemoryBarrier bufferMemoryBarrier = {};
+            bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.Buffer = externalStorageBuffer;
+            bufferMemoryBarrier.Size = externalStorageBuffer->GetAllocatedSize();
+            bufferMemoryBarrier.Offset = 0;
+
+            pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
+        }
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalUniformBufferWrites())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const BufferHandle& externalUniformBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+            BufferMemoryBarrier bufferMemoryBarrier = {};
+            bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.Buffer = externalUniformBuffer;
+            bufferMemoryBarrier.Size = externalUniformBuffer->GetAllocatedSize();
+            bufferMemoryBarrier.Offset = 0;
+
+            pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
+        }
+
+        for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalUniformBufferReads())
+        {
+            PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+            ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+            const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][swapchainImageIndex];
+            AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+            ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+            const BufferHandle& externalUniformBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+            BufferMemoryBarrier bufferMemoryBarrier = {};
+            bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            bufferMemoryBarrier.Buffer = externalUniformBuffer;
+            bufferMemoryBarrier.Size = externalUniformBuffer->GetAllocatedSize();
+            bufferMemoryBarrier.Offset = 0;
+
+            pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
+        }
+
+        commandBuffer->SetPipelineBarrier(pipelineBarrier);
+    }
+
+
     void RenderGraph::UpdateOutputAttachmentResourceReferences(const TextureHandle& outputAttachmentTexture, uint32 swapchainImageIndex)
     {
         RenderGraphPass& outputAttachmentPass = m_Passes[m_OutputAttachmentPass];
         RenderPassHandle& renderPassHandle = m_RenderPasses[m_OutputAttachmentPass];
-        AttachmentIndex outputAttachmentIndex = outputAttachmentPass.GetLocalAttachment(m_OutputAttachmentName);
+        AttachmentIndex outputAttachmentIndex = outputAttachmentPass.GetLocalResource(m_OutputAttachmentName);
         RenderPassResources& outputAttachmentPassResources = m_RenderPassResources[m_OutputAttachmentPass][swapchainImageIndex];
 
         // Update output attachment texture references
-        outputAttachmentPassResources.AttachmentResources[outputAttachmentIndex].Resource = outputAttachmentTexture;
-        outputAttachmentPassResources.AttachmentTextures[outputAttachmentIndex] = outputAttachmentTexture;
+        outputAttachmentPassResources.RenderPassAttachmentResources[outputAttachmentIndex].Resource = outputAttachmentTexture;
+        outputAttachmentPassResources.RenderPassAttachmentTextures[outputAttachmentIndex] = outputAttachmentTexture;
 
         // Update render pass attachment texture layouts and format
-        for (RenderGraphPass::LocalAttachment& localAttachment : outputAttachmentPass.GetAttachments())
+        for (RenderGraphPass::LocalAttachment& localAttachment : outputAttachmentPass.GetLocalAttachments())
         {
             if (localAttachment.Name == m_OutputAttachmentName)
             {
@@ -535,7 +775,7 @@ namespace Astral {
             renderPass = device.CreateRenderPass();
             renderPass->BeginBuildingRenderPass();
 
-            for (RenderGraphPass::LocalAttachment& localAttachment : pass.GetAttachments())
+            for (RenderGraphPass::LocalAttachment& localAttachment : pass.GetLocalAttachments())
             {
 
                 // Manage layout transitions
@@ -551,16 +791,16 @@ namespace Astral {
 
 
             // Track the layout transitions for read attachments
-            for (RenderGraphPass::ExternalAttachment& externalAttachment : pass.GetReadInputAttachments())
+            for (RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStandardTextureReads())
             {
                 PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
                 ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
-                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalAttachment(externalAttachment.Name);
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
                 ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
 
 
-                RenderGraphPass::LocalAttachment& inputAttachment = externalAttachment.OwningPass->GetAttachments()[externalPassAttachmentIndex];
+                RenderGraphPass::LocalAttachment& inputAttachment = externalAttachment.OwningPass->GetLocalAttachments()[externalPassAttachmentIndex];
 
                 // Manage layout transitions
                 inputAttachment.AttachmentDescription.InitialLayout = inputAttachment.LastKnownLayout;
@@ -570,16 +810,16 @@ namespace Astral {
 
 
             // Define the external write attachments for the render pass
-            for (RenderGraphPass::ExternalAttachment& externalAttachment : pass.GetWriteInputAttachments())
+            for (RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStandardTextureWrites())
             {
                 PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
                 ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
-                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalAttachment(externalAttachment.Name);
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
                 ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
 
 
-                RenderGraphPass::LocalAttachment& inputAttachment = externalAttachment.OwningPass->GetAttachments()[externalPassAttachmentIndex];
+                RenderGraphPass::LocalAttachment& inputAttachment = externalAttachment.OwningPass->GetLocalAttachments()[externalPassAttachmentIndex];
 
                 if (inputAttachment.AttachmentType == AttachmentType::RESOLVE)
                 {
@@ -611,7 +851,7 @@ namespace Astral {
 
             AE_LOG("Creating Render Pass: " << pass.GetName());
 
-            const std::vector<RenderGraphPass::LocalAttachment>& passLocalAttachments = pass.GetAttachments();
+            const std::vector<RenderGraphPass::LocalAttachment>& passLocalAttachments = pass.GetLocalAttachments();
 
             for (AttachmentIndex localAttachmentIndex : pass.GetColorAttachments())
             {
@@ -640,15 +880,15 @@ namespace Astral {
 
             uint32 numOfLocalAttachments = passLocalAttachments.size();
             uint32 attachmentIndex = numOfLocalAttachments;
-            for (RenderGraphPass::ExternalAttachment externalAttachment : pass.GetWriteInputAttachments())
+            for (RenderGraphPass::ExternalResource externalAttachment : pass.GetExternalStandardTextureWrites())
             {
                 PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
                 ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
 
-                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalAttachment(externalAttachment.Name);
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
                 ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
 
-                RenderGraphPass::LocalAttachment inputAttachment = externalAttachment.OwningPass->GetAttachments()[externalPassAttachmentIndex];
+                RenderGraphPass::LocalAttachment inputAttachment = externalAttachment.OwningPass->GetLocalAttachments()[externalPassAttachmentIndex];
 
                 if (inputAttachment.AttachmentType == AttachmentType::COLOR)
                 {
@@ -673,14 +913,13 @@ namespace Astral {
     }
 
 
-    void RenderGraph::BuildRenderPassResources()
+    void RenderGraph::BuildRenderGraphResources()
     {
         PROFILE_SCOPE("RenderGraph::BuildRenderPassResources")
 
         // ----------------------------------------------------------------------------------------------------------------------------------
-        // Build the textures, framebuffers, and descriptor sets for each render pass
+        // Build the textures, render pass attachment resources, and descriptor sets for each render pass
 
-        Device& device = RendererAPI::GetDevice();
 
         m_RenderPassResources.resize(m_Passes.size()); // TODO: Change this to resize to the amount in execution order and change indexing of the vector to reflect that
 
@@ -691,163 +930,393 @@ namespace Astral {
             std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
             passResources.resize(m_MaxFramesInFlight);
 
-            // Textures
-
-            Vec3 passResourceDimensions = pass.GetWriteAttachmentDimensions();
-
-            if (passResourceDimensions == RenderGraph_OutputAttachmentDimensions)
-            {
-                passResourceDimensions /= -1;
-                passResourceDimensions.x *= (float)m_OutputAttachmentDimensions.x;
-                passResourceDimensions.y *= (float)m_OutputAttachmentDimensions.y;
-                passResourceDimensions.z = 1;
-            }
-            else if (passResourceDimensions == RenderGraph_ViewportDimensions)
-            {
-                passResourceDimensions /= -1;
-                UVec2 viewportDimensions = SceneRenderer::GetViewportSize();
-                passResourceDimensions.x = (float)viewportDimensions.x;
-                passResourceDimensions.y = (float)viewportDimensions.y;
-                passResourceDimensions.z = 1;
-            }
-            else if (passResourceDimensions == RenderGraph_WindowFramebufferDimensions)
-            {
-                passResourceDimensions /= -1;
-                UVec2 windowFramebufferDimensions = RendererAPI::GetContext().GetWindowFramebufferDimensions();
-                passResourceDimensions.x = (float)windowFramebufferDimensions.x;
-                passResourceDimensions.y = (float)windowFramebufferDimensions.y;
-                passResourceDimensions.z = 1;
-            }
-
-            for (const RenderGraphPass::LocalAttachment& localAttachment : pass.GetAttachments())
-            {
-                // Define attachments for use in the render pass object
-
-
-                if (renderPassIndex != m_OutputAttachmentPass || localAttachment.Name != m_OutputAttachmentName)
-                {
-                    TextureCreateInfo textureCreateInfo = {
-                        .Format = localAttachment.AttachmentDescription.Format,
-                        .Layout = localAttachment.InitialLayout,
-                        .UsageFlags = localAttachment.AttachmentDescription.ImageUsageFlags,
-                        .Dimensions = passResourceDimensions,
-                        .ImageData = nullptr,
-                        .LayerCount = localAttachment.AttachmentDescription.LayerCount,
-                        .MipMapCount = localAttachment.AttachmentDescription.MipMapCount,
-                        .MSAASampleCount = localAttachment.AttachmentDescription.MSAASamples
-                    };
-
-
-                    // Create the textures for the attachment
-
-                    ASSERT(passResources.size() == m_MaxFramesInFlight, "The number of copies of resources is expected to be the number of frames in flight!")
-                    for (size_t i = 0; i < m_MaxFramesInFlight; i++)
-                    {
-                        TextureHandle attachmentTexture;
-                        if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_2D)
-                        {
-                            attachmentTexture = device.CreateTexture(textureCreateInfo);
-                        }
-                        else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_2D_ARRAY)
-                        {
-                            attachmentTexture = device.Create2DTextureArray(textureCreateInfo);
-                        }
-                        else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_3D)
-                        {
-                            attachmentTexture = device.Create3DTexture(textureCreateInfo);
-                        }
-                        else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_1D)
-                        {
-                            attachmentTexture = device.Create1DTexture(textureCreateInfo);
-                        }
-                        else if (localAttachment.AttachmentDescription.TextureType == TextureType::CUBEMAP)
-                        {
-                            attachmentTexture = device.CreateCubemap(textureCreateInfo);
-                        }
-
-                        passResources[i].AttachmentTextures.push_back(attachmentTexture);
-                        RendererAPI::NameObject(attachmentTexture, std::string(localAttachment.Name) + "_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
-                    }
-                }
-                else
-                {
-                    for (size_t i = 0; i < m_MaxFramesInFlight; i++)
-                    {
-                        TextureHandle attachmentTexture = std::shared_ptr<Texture>(nullptr);
-                        passResources[i].AttachmentTextures.push_back(attachmentTexture);
-                    }
-                }
-            }
-
-
 
             // Note:
-            // The textures that are being used in the framebuffers and descriptor sets should already be created
-            // even though we are creating the frame buffers and descriptor sets at the same time as the textures
+            // The textures that are being used in render pass attachments and descriptor sets should already be created
+            // even though we are creating the render pass attachments and descriptor sets at the same time as the textures
             // because the order of creation is in the order of the execution of the render passes. Therefore, the
             // resources used in this render pass should have been created in an earlier loop.
 
-
-            // Attachment Resources
-            for (size_t i = 0; i < m_MaxFramesInFlight; i++)
-            {
-                // Initialize the attachment resources vector for the render pass
-                passResources[i].AttachmentResources = std::vector<AttachmentResource>();
-
-                for (const TextureHandle& attachmentTexture : m_RenderPassResources[renderPassIndex][i].AttachmentTextures)
-                {
-                    AttachmentResource attachmentResource = {
-                        .Resource = attachmentTexture,
-                        .MipLevel = FullSubresourceRange,
-                        .ArrayLayer = FullSubresourceRange
-                    };
-                    passResources[i].AttachmentResources.push_back(attachmentResource);
-                }
-
-                for (const RenderGraphPass::ExternalAttachment& externalAttachment : pass.GetWriteInputAttachments())
-                {
-                    PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
-                    ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
-
-                    const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
-                    AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalAttachment(externalAttachment.Name);
-                    ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
-
-                    TextureHandle externalAttachmentTexture = externalPassResources.AttachmentTextures[externalPassAttachmentIndex];
-
-                    AttachmentResource attachmentResource = {
-                        .Resource = externalAttachmentTexture,
-                        .MipLevel = FullSubresourceRange,
-                        .ArrayLayer = FullSubresourceRange
-                    };
-                    passResources[i].AttachmentResources.push_back(attachmentResource);
-                }
-
-
-            // Descriptor Sets
-
-                // Pull external attachment textures from the producer render pass' resources and add them to a descriptor set to read from
-                passResources[i].ReadAttachmentDescriptorSet = device.CreateDescriptorSet();
-                passResources[i].ReadAttachmentDescriptorSet->BeginBuildingSet();
-                for (const RenderGraphPass::ExternalAttachment& externalAttachment : pass.GetReadInputAttachments())
-                {
-                    PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
-                    ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
-
-                    const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
-                    AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalAttachment(externalAttachment.Name);
-                    ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
-
-                    TextureHandle externalAttachmentTexture = externalPassResources.AttachmentTextures[externalPassAttachmentIndex];
-
-                    passResources[i].ReadAttachmentDescriptorSet->AddDescriptorImageSampler(externalAttachmentTexture, ShaderStage::FRAGMENT);
-                }
-                passResources[i].ReadAttachmentDescriptorSet->EndBuildingSet();
-                RendererAPI::NameObject(passResources[i].ReadAttachmentDescriptorSet, std::string(pass.GetName()) + "_ReadDescriptorSet_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
-            }
+            BuildRenderPassAttachmentTextures(renderPassIndex);
+            BuildRenderPassAttachmentResources(renderPassIndex);
+            BuildRenderPassDescriptorSets(renderPassIndex);
         }
 
         m_ResourceBatchNumber++;
+    }
+
+
+    void RenderGraph::BuildRenderPassAttachmentTextures(PassIndex renderPassIndex)
+    {
+        Device& device = RendererAPI::GetDevice();
+        RenderPassHandle renderPass = m_RenderPasses[renderPassIndex];
+        const RenderGraphPass& pass = m_Passes[renderPassIndex];
+        std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
+
+
+        // --------------- Determine size of render pass write attachments ------------------------
+
+        Vec3 passResourceDimensions = pass.GetWriteAttachmentDimensions();
+
+        if (passResourceDimensions == RenderGraph_OutputAttachmentDimensions)
+        {
+            passResourceDimensions /= -1;
+            passResourceDimensions.x *= (float)m_OutputAttachmentDimensions.x;
+            passResourceDimensions.y *= (float)m_OutputAttachmentDimensions.y;
+            passResourceDimensions.z = 1;
+        }
+        else if (passResourceDimensions == RenderGraph_ViewportDimensions)
+        {
+            passResourceDimensions /= -1;
+            UVec2 viewportDimensions = SceneRenderer::GetViewportSize();
+            passResourceDimensions.x = (float)viewportDimensions.x;
+            passResourceDimensions.y = (float)viewportDimensions.y;
+            passResourceDimensions.z = 1;
+        }
+        else if (passResourceDimensions == RenderGraph_WindowFramebufferDimensions)
+        {
+            passResourceDimensions /= -1;
+            UVec2 windowFramebufferDimensions = RendererAPI::GetContext().GetWindowFramebufferDimensions();
+            passResourceDimensions.x = (float)windowFramebufferDimensions.x;
+            passResourceDimensions.y = (float)windowFramebufferDimensions.y;
+            passResourceDimensions.z = 1;
+        }
+
+
+        // --------------- Create texture RHI objects used as render pass attachments ------------------------
+
+        for (const RenderGraphPass::LocalAttachment& localAttachment : pass.GetLocalAttachments())
+        {
+            // Define attachments for use in the render pass object
+
+            if (renderPassIndex != m_OutputAttachmentPass || localAttachment.Name != m_OutputAttachmentName)
+            {
+                TextureCreateInfo textureCreateInfo = {
+                    .Format = localAttachment.AttachmentDescription.Format,
+                    .Layout = localAttachment.InitialLayout,
+                    .UsageFlags = localAttachment.AttachmentDescription.ImageUsageFlags,
+                    .Dimensions = passResourceDimensions,
+                    .ImageData = nullptr,
+                    .LayerCount = localAttachment.AttachmentDescription.LayerCount,
+                    .MipMapCount = localAttachment.AttachmentDescription.MipMapCount,
+                    .MSAASampleCount = localAttachment.AttachmentDescription.MSAASamples
+                };
+
+
+                // Create the textures for the attachment
+
+                ASSERT(passResources.size() == m_MaxFramesInFlight, "The number of copies of resources is expected to be the number of frames in flight!")
+                for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+                {
+                    TextureHandle attachmentTexture;
+                    if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_2D)
+                    {
+                        attachmentTexture = device.CreateTexture(textureCreateInfo);
+                    }
+                    else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_2D_ARRAY)
+                    {
+                        attachmentTexture = device.Create2DTextureArray(textureCreateInfo);
+                    }
+                    else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_3D)
+                    {
+                        attachmentTexture = device.Create3DTexture(textureCreateInfo);
+                    }
+                    else if (localAttachment.AttachmentDescription.TextureType == TextureType::IMAGE_1D)
+                    {
+                        attachmentTexture = device.Create1DTexture(textureCreateInfo);
+                    }
+                    else if (localAttachment.AttachmentDescription.TextureType == TextureType::CUBEMAP)
+                    {
+                        attachmentTexture = device.CreateCubemap(textureCreateInfo);
+                    }
+
+                    passResources[i].RenderPassAttachmentTextures.push_back(attachmentTexture);
+                    RendererAPI::NameObject(attachmentTexture, std::string(localAttachment.Name) + "_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
+                }
+            }
+            else
+            {
+                for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+                {
+                    TextureHandle attachmentTexture = std::shared_ptr<Texture>(nullptr);
+                    passResources[i].RenderPassAttachmentTextures.push_back(attachmentTexture);
+                }
+            }
+        }
+    }
+
+
+    void RenderGraph::BuildRenderPassStorageTextures(PassIndex renderPassIndex)
+    {
+        Device& device = RendererAPI::GetDevice();
+        RenderPassHandle renderPass = m_RenderPasses[renderPassIndex];
+        const RenderGraphPass& pass = m_Passes[renderPassIndex];
+        std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
+
+        for (const RenderGraphPass::RenderPassStorageImageDescription& storageImageDesc : pass.GetLocalStorageTextures())
+        {
+            // Define actual storage texture desc
+
+            TextureCreateInfo textureCreateInfo = {
+                .Format = storageImageDesc.Format,
+                .Layout = ImageLayout::GENERAL,
+                .UsageFlags = storageImageDesc.UsageFlags | IMAGE_USAGE_STORAGE_BIT,
+                .Dimensions = storageImageDesc.Dimensions,
+                .ImageData = nullptr,
+                .LayerCount = storageImageDesc.LayerCount,
+                .MipMapCount = storageImageDesc.MipMapCount,
+                .MSAASampleCount = storageImageDesc.MSAASampleCount
+            };
+
+
+            ASSERT(passResources.size() == m_MaxFramesInFlight, "The number of copies of resources is expected to be the number of frames in flight!")
+            for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+            {
+                TextureHandle storageTexture;
+                if (storageImageDesc.TextureType == TextureType::IMAGE_2D)
+                {
+                    storageTexture = device.CreateTexture(textureCreateInfo);
+                }
+                else if (storageImageDesc.TextureType == TextureType::IMAGE_2D_ARRAY)
+                {
+                    storageTexture = device.Create2DTextureArray(textureCreateInfo);
+                }
+                else if (storageImageDesc.TextureType == TextureType::IMAGE_3D)
+                {
+                    storageTexture = device.Create3DTexture(textureCreateInfo);
+                }
+                else if (storageImageDesc.TextureType == TextureType::IMAGE_1D)
+                {
+                    storageTexture = device.Create1DTexture(textureCreateInfo);
+                }
+                else if (storageImageDesc.TextureType == TextureType::CUBEMAP)
+                {
+                    storageTexture = device.CreateCubemap(textureCreateInfo);
+                }
+
+                passResources[i].StorageTextures.push_back(storageTexture);
+                RendererAPI::NameObject(storageTexture, std::string(storageImageDesc.Name) + "_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
+            }
+        }
+    }
+
+
+    void RenderGraph::BuildRenderPassBuffers(PassIndex renderPassIndex)
+    {
+        Device& device = RendererAPI::GetDevice();
+        RenderPassHandle renderPass = m_RenderPasses[renderPassIndex];
+        const RenderGraphPass& pass = m_Passes[renderPassIndex];
+        std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
+
+
+        for (const RenderGraphPass::RenderPassBufferDescription& bufferDesc : pass.GetLocalBuffers())
+        {
+            ASSERT(passResources.size() == m_MaxFramesInFlight, "The number of copies of resources is expected to be the number of frames in flight!")
+            for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+            {
+                BufferHandle buffer;
+
+                if (bufferDesc.BufferType == RenderGraphBufferType::STORAGE)
+                {
+                    buffer = device.CreateStorageBuffer(nullptr, bufferDesc.Length, bufferDesc.MemoryType);
+                }
+                else
+                {
+                    buffer = device.CreateUniformBuffer(nullptr, bufferDesc.Length, bufferDesc.MemoryType);
+                }
+
+                passResources[i].BufferResources.push_back(buffer);
+                RendererAPI::NameObject(buffer, std::string(bufferDesc.Name) + "_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
+            }
+        }
+    }
+
+
+    void RenderGraph::BuildRenderPassAttachmentResources(PassIndex renderPassIndex)
+    {
+        RenderPassHandle renderPass = m_RenderPasses[renderPassIndex];
+        const RenderGraphPass& pass = m_Passes[renderPassIndex];
+        std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
+
+
+        // Attachment Resources
+
+        for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+        {
+            // Initialize the attachment resources vector for the render pass
+            passResources[i].RenderPassAttachmentResources = std::vector<AttachmentResource>();
+
+            for (const TextureHandle& attachmentTexture : m_RenderPassResources[renderPassIndex][i].RenderPassAttachmentTextures)
+            {
+                AttachmentResource attachmentResource = {
+                    .Resource = attachmentTexture,
+                    .MipLevel = FullSubresourceRange,
+                    .ArrayLayer = FullSubresourceRange
+                };
+                passResources[i].RenderPassAttachmentResources.push_back(attachmentResource);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStandardTextureWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                TextureHandle externalAttachmentTexture = externalPassResources.RenderPassAttachmentTextures[externalPassAttachmentIndex];
+
+                AttachmentResource attachmentResource = {
+                    .Resource = externalAttachmentTexture,
+                    .MipLevel = FullSubresourceRange,
+                    .ArrayLayer = FullSubresourceRange
+                };
+                passResources[i].RenderPassAttachmentResources.push_back(attachmentResource);
+            }
+        }
+    }
+
+
+    void RenderGraph::BuildRenderPassDescriptorSets(PassIndex renderPassIndex)
+    {
+        Device& device = RendererAPI::GetDevice();
+        RenderPassHandle renderPass = m_RenderPasses[renderPassIndex];
+        const RenderGraphPass& pass = m_Passes[renderPassIndex];
+        std::vector<RenderPassResources>& passResources = m_RenderPassResources[renderPassIndex];
+
+
+        // Descriptor Sets
+
+        for (size_t i = 0; i < m_MaxFramesInFlight; i++)
+        {
+            // Pull external attachment textures from the producer render pass' resources and add them to a descriptor set to read from
+            passResources[i].DescriptorSet = device.CreateDescriptorSet();
+            passResources[i].DescriptorSet->BeginBuildingSet();
+
+            for (int j = 0; j < m_RenderPassResources[renderPassIndex][i].BufferResources.size(); j++)
+            {
+                // Note: Buffer resources are created in the order of buffers that appear in pass.GetLocalBuffers()
+
+                const BufferHandle& buffer = m_RenderPassResources[renderPassIndex][i].BufferResources[j];
+
+                if (pass.GetLocalBuffers()[j].BufferType == RenderGraphBufferType::STORAGE)
+                {
+                    passResources[i].DescriptorSet->AddDescriptorStorageBuffer(buffer, ShaderStage::ALL);
+                }
+                else
+                {
+                    passResources[i].DescriptorSet->AddDescriptorUniformBuffer(buffer, ShaderStage::ALL);
+                }
+            }
+
+            for (int j = 0; j < m_RenderPassResources[renderPassIndex][i].StorageTextures.size(); j++)
+            {
+                const TextureHandle& storageTexture = m_RenderPassResources[renderPassIndex][i].StorageTextures[j];
+                passResources[i].DescriptorSet->AddDescriptorStorageImage(storageTexture, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStandardTextureReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const TextureHandle& externalAttachmentTexture = externalPassResources.RenderPassAttachmentTextures[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorImageSampler(externalAttachmentTexture, ShaderStage::FRAGMENT);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageTextureWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const TextureHandle& externalAttachmentTexture = externalPassResources.StorageTextures[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageImage(externalAttachmentTexture, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageTextureReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const TextureHandle& externalAttachmentTexture = externalPassResources.StorageTextures[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageImage(externalAttachmentTexture, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageBufferWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const BufferHandle& externalStorageBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageBuffer(externalStorageBuffer, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalStorageBufferReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const BufferHandle& externalStorageBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageBuffer(externalStorageBuffer, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalUniformBufferWrites())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const BufferHandle& externalUniformBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageBuffer(externalUniformBuffer, ShaderStage::ALL);
+            }
+
+            for (const RenderGraphPass::ExternalResource& externalAttachment : pass.GetExternalUniformBufferReads())
+            {
+                PassIndex externalPassIndex = GetRenderPassIndex(*externalAttachment.OwningPass);
+                ASSERT(externalPassIndex != NullRenderPassIndex, "Render pass does not exist in render graph!")
+
+                const RenderPassResources& externalPassResources = m_RenderPassResources[externalPassIndex][i];
+                AttachmentIndex externalPassAttachmentIndex = externalAttachment.OwningPass->GetLocalResource(externalAttachment.Name);
+                ASSERT(externalPassAttachmentIndex != NullAttachmentIndex, "External render pass does not contain attachment by name " << externalAttachment.Name << "!")
+
+                const BufferHandle& externalUniformBuffer = externalPassResources.BufferResources[externalPassAttachmentIndex];
+
+                passResources[i].DescriptorSet->AddDescriptorStorageBuffer(externalUniformBuffer, ShaderStage::ALL);
+            }
+
+            passResources[i].DescriptorSet->EndBuildingSet();
+            RendererAPI::NameObject(passResources[i].DescriptorSet, std::string(pass.GetName()) + "_ReadDescriptorSet_" + std::to_string(i) + "_Batch_" + std::to_string(m_ResourceBatchNumber));
+        }
     }
 
 
