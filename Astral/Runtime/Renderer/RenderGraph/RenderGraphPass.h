@@ -22,6 +22,13 @@ namespace Astral {
     // Used to reference the dimensions of the rendering viewport
     static constexpr Vec3 RenderGraph_ViewportDimensions = Vec3(-3);
 
+    using ResourceID = uint32;
+    static constexpr ResourceID NullResourceID = -1;
+
+    using RenderPassID = uint8;
+    static constexpr RenderPassID NullRenderPassID = -1;
+
+
     enum class AttachmentType
     {
         COLOR,
@@ -55,55 +62,6 @@ namespace Astral {
     public:
 
         /**
-         * @brief Describes an attachment that is created by this render pass
-         * @warning The AttachmentDescription member is modified during render graph creation. Do not rely on the image layouts, load ops, and store ops staying the same.
-         */
-        struct LocalAttachment
-        {
-            AttachmentDescription AttachmentDescription;
-            std::string_view Name;
-            ImageLayout OptimalImageLayout;
-            ImageLayout InitialLayout;
-            AttachmentType AttachmentType;
-            ImageLayout LastKnownLayout;
-
-            bool operator==(const LocalAttachment& other) const noexcept = default;
-        };
-
-        /**
-         * @brief Describes an attachment that is used as an input by this render pass from another render pass
-         */
-        struct ExternalResource
-        {
-            RenderGraphPass* OwningPass;
-            std::string_view Name;
-            ImageLayout OptimalImageLayout;
-
-            bool operator==(const ExternalResource& other) const noexcept;
-        };
-
-        struct RenderPassStorageImageDescription
-        {
-            ImageFormat Format;
-            TextureType TextureType = TextureType::IMAGE_2D;
-            ImageUsageFlags UsageFlags;
-            UVec2 Dimensions;
-            uint32 LayerCount = 1;
-            uint32 MipMapCount = 1;
-            bool GenerateMipMaps = false;
-            SampleCount MSAASampleCount = SampleCount::SAMPLE_1_BIT;
-            std::string_view Name = "";
-        };
-
-        struct RenderPassBufferDescription
-        {
-            uint32 Length;
-            GPUMemoryType MemoryType;
-            std::string_view Name = "";
-            RenderGraphBufferType BufferType;
-        };
-
-        /**
          * @brief Constructor for RenderGraphPass
          * @param resourceDimensions The resource dimensions for the textures being used as write attachments in the render pass. X and Y are dimensions in the textures, and Z is the number of layers in the textures
          * @param name The name for the render graph pass (should be unique in render graph)
@@ -113,289 +71,121 @@ namespace Astral {
 
         /**
          * @brief Links an attachment from another render pass to use as read input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @param optimalImageLayout The optimal image layout to put the attachment in when this render pass is executed
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to read
          */
-        void ReadStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout);
+        void ReadStandardTexture(ResourceID resourceID);
 
         /**
          * @brief Links an attachment from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @param optimalImageLayout The optimal image layout to put the attachment in when this render pass is executed
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to write
          */
-        void WriteStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout);
+        void WriteStandardTexture(ResourceID resourceID);
 
         /**
          * @brief Links an storage texture from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to read
          */
-        void ReadStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name);
+        void ReadStorageTexture(ResourceID resourceID);
 
         /**
          * @brief Links an storage texture from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to write
          */
-        void WriteStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name);
+        void WriteStorageTexture(ResourceID resourceID);
 
         /**
          * @brief Links an storage buffer from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to read
          */
-        void ReadStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name);
+        void ReadStorageBuffer(ResourceID resourceID);
 
         /**
          * @brief Links an storage buffer from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to write
          */
-        void WriteStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name);
+        void WriteStorageBuffer(ResourceID resourceID);
 
         /**
          * @brief Links an storage texture from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to read
          */
-        void ReadUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name);
+        void ReadUniformBuffer(ResourceID resourceID);
 
         /**
          * @brief Links an uniform buffer from another render pass to use as input in this render pass
-         * @param owningSubpass Subpass that owns the attachment
-         * @param name Name of the attachment from owningSubpass
-         * @post  The owningSubpass pointer should remain valid until the render graph is built (@ref RenderGraph::EndBuildingRenderGraph is called)
+         * @param resourceID The ID of the resource to write
          */
-        void WriteUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name);
-
-        /**
-         * @brief Creates a color attachment and adds it to the render pass
-         * @param attachmentDescription The description of the attachment to be created
-         * @param name Name of the attachment
-         * @param optimalImageLayout The optimal image layout to put the attachment in when this render pass is executed
-         */
-        void CreateColorAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout);
-
-        /**
-         * @brief Creates a resolve attachment and adds it to the render pass
-         * @param attachmentDescription The description of the attachment to be created
-         * @param name Name of the attachment
-         * @param optimalImageLayout The optimal image layout to put the attachment in when this render pass is executed
-         */
-        void CreateResolveAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout);
-
-        /**
-         * @brief Creates a depth stencil attachment and adds it to the render pass
-         * @param attachmentDescription The description of the attachment to be created
-         * @param name Name of the attachment
-         * @param optimalImageLayout The optimal image layout to put the attachment in when this render pass is executed
-         */
-        void CreateDepthStencilAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout);
-
-        /**
-         * @brief Creates a storage image and adds it to the descriptor set
-         * @param storageImageDescription The description of the storage image to be created
-         * @param name Name of the storage image
-         */
-        void CreateStorageImage(const RenderPassStorageImageDescription& storageImageDescription, const std::string_view& name);
-
-        /**
-         * @brief Creates a storage buffer and adds it to the descriptor set
-         * @param size The length of the buffer to create
-         * @param memoryType The GPU memory type to create the buffer with
-         * @param name Name of the storage buffer
-         */
-        void CreateStorageBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name);
-
-        /**
-         * @brief Creates a uniform buffer and adds it to the descriptor set
-         * @param size The length of the buffer to create
-         * @param memoryType The GPU memory type to create the buffer with
-         * @param name Name of the uniform buffer
-         */
-        void CreateUniformBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name);
+        void WriteUniformBuffer(ResourceID resourceID);
 
         /**
          * @brief Adds a dependency to this render pass
          * @param renderPass The render pass that the instance is dependent on
          */
-        void AddDependency(RenderGraphPass* renderPass);
+        void AddDependency(RenderPassID renderPass);
 
         /**
-         * @brief Gets the attachments created by this render pass
-         * @return The attachments created by this render pass
-         * @note This is left non-const so attachment descriptions can be modified by the render graph for automatic barrier transition
+         * @brief Gets the resource IDs accessed by this render pass
+         * @return The resource IDs accessed by this render pass
          */
-        std::vector<LocalAttachment>& GetLocalAttachments() { return m_LocalAttachments; }
-
-        /**
-         * @brief Gets the attachments created by this render pass
-         * @return The attachments created by this render pass
-         */
-        const std::vector<LocalAttachment>& GetLocalAttachments() const { return m_LocalAttachments; }
-
-        /**
-         * @brief Gets the color attachment indices that were created by this render pass
-         * @return The color attachment indices
-         */
-        const std::vector<AttachmentIndex>& GetColorAttachments() const { return m_ColorAttachments; }
-
-        /**
-         * @brief Gets the read input attachments that were linked to this render pass
-         * @return The read input attachments linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for memory safety reasons
-         */
-        std::vector<ExternalResource>& GetExternalStandardTextureReads() { return m_StandardTextureReadAttachments; }
+        const std::vector<ResourceID>& GetResourceAccesses() const;
 
         /**
          * @brief Gets the read input attachments that were linked to this render pass
          * @return The read input attachments linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStandardTextureReads() const { return m_StandardTextureReadAttachments; }
-
-        /**
-         * @brief Gets the write input attachments that were linked to this render pass
-         * @return The write input attachments linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for memory safety reasons
-         */
-        std::vector<ExternalResource>& GetExternalStandardTextureWrites() { return m_StandardTextureWriteAttachments; }
+        const std::vector<ResourceID>& GetStandardTextureReads() const;
 
         /**
          * @brief Gets the write input attachments that were linked to this render pass
          * @return The write input attachments linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStandardTextureWrites() const { return m_StandardTextureWriteAttachments; }
+        const std::vector<ResourceID>& GetStandardTextureWrites() const;
 
-        /**
-         * @brief Gets the read storage textures that were linked to this render pass
-         * @return The read storage textures linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalStorageTextureReads() { return m_ExternalStorageTextureReads; }
 
         /**
          * @brief Gets the read storage textures that were linked to this render pass
          * @return The read storage textures linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStorageTextureReads() const { return m_ExternalStorageTextureReads; }
+        const std::vector<ResourceID>& GetStorageTextureReads() const;
 
-        /**
-         * @brief Gets the write storage textures that were linked to this render pass
-         * @return The write storage textures linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalStorageTextureWrites() { return m_ExternalStorageTextureWrites; }
 
         /**
          * @brief Gets the write storage textures that were linked to this render pass
          * @return The write storage textures linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStorageTextureWrites() const { return m_ExternalStorageTextureWrites; }
+        const std::vector<ResourceID>& GetStorageTextureWrites() const;
 
-        /**
-         * @brief Gets the read storage buffers that were linked to this render pass
-         * @return The read storage buffers linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalStorageBufferReads() { return m_ExternalStorageBufferReads; }
 
         /**
          * @brief Gets the read storage buffers that were linked to this render pass
          * @return The read storage buffers linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStorageBufferReads() const { return m_ExternalStorageBufferReads; }
+        const std::vector<ResourceID>& GetStorageBufferReads() const;
 
-        /**
-         * @brief Gets the write storage buffers that were linked to this render pass
-         * @return The write storage buffers linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalStorageBufferWrites() { return m_ExternalStorageBufferWrites; }
 
         /**
          * @brief Gets the write storage buffers that were linked to this render pass
          * @return The write storage buffers linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalStorageBufferWrites() const { return m_ExternalStorageBufferWrites; }
-
-        /**
-         * @brief Gets the read uniform buffers that were linked to this render pass
-         * @return The read uniform buffers linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalUniformBufferReads() { return m_ExternalUniformBufferReads; }
+        const std::vector<ResourceID>& GetStorageBufferWrites() const;
 
         /**
          * @brief Gets the read uniform buffers that were linked to this render pass
          * @return The read uniform buffers linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalUniformBufferReads() const { return m_ExternalUniformBufferReads; }
-
-        /**
-         * @brief Gets the write uniform buffers that were linked to this render pass
-         * @return The write uniform buffers linked to this render pass
-         * @note This is left non-const so it can be modified by the render graph for owning subpass memory lifetime reasons
-         */
-        std::vector<ExternalResource>& GetExternalUniformBufferWrites() { return m_ExternalUniformBufferWrites; }
+        const std::vector<ResourceID>& GetUniformBufferReads() const;
 
         /**
          * @brief Gets the write uniform buffers that were linked to this render pass
          * @return The write uniform buffers linked to this render pass
          */
-        const std::vector<ExternalResource>& GetExternalUniformBufferWrites() const { return m_ExternalUniformBufferWrites; }
-
-        /**
-         * @brief Gets the resolve attachment indices that were created by this render pass
-         * @return The resolve attachment indices
-         */
-        const std::vector<AttachmentIndex>& GetResolveAttachments() const { return m_ResolveAttachments; }
-
-        /**
-         * @brief Gets the depth-stencil attachment index that was created by this render pass
-         * @return The depth-stencil attachment index
-         */
-        AttachmentIndex GetDepthAttachment() const { return m_DepthStencilAttachment; }
-
-        /**
-         * @brief Gets the locally-created storage texture descriptions
-         * @return The locally-created storage texture descriptions
-         */
-        const std::vector<RenderPassStorageImageDescription>& GetLocalStorageTextures() const;
-
-        /**
-         * @brief Gets the locally-created storage and uniform buffer descriptions
-         * @return The locally-created storage buffer descriptions
-         */
-        const std::vector<RenderPassBufferDescription>& GetLocalBuffers() const;
-
-        /**
-         * @brief Gets an attachment or resource created by this render pass by name
-         * @return The attachment index of the attachment
-         * @note Do not assume it is always a local render pass attachment. It can also be a storage texture, storage buffer, or uniform buffer.
-         */
-        AttachmentIndex GetLocalResource(const std::string_view& name) const;
+        const std::vector<ResourceID>& GetUniformBufferWrites() const;
 
         /**
          * @brief Gets the explicit dependencies to this render pass
          * @return The explicit dependencies to this render pass
          */
-        std::vector<RenderGraphPass*> GetExplicitDependencies() const { return m_ExplicitDependencies; }
-
-        /**
-         * @brief Gets the explicit dependencies to this render pass
-         * @return The explicit dependencies to this render pass
-         * @note This is left non-const so it can be modified by the render graph for memory safety reasons
-         */
-        std::vector<RenderGraphPass*> GetExplicitDependencies() { return m_ExplicitDependencies; }
+        const std::vector<RenderPassID>& GetExplicitDependencies() const;
 
         /**
          * @brief Executes the render pass' rendering code
@@ -405,12 +195,12 @@ namespace Astral {
         /**
          * @brief Gets the resource dimensions of attachments being written to by the render pass
          */
-        Vec3 GetWriteAttachmentDimensions() const { return m_WriteAttachmentDimensions; }
+        Vec3 GetWriteAttachmentDimensions() const;
 
         /**
          * @brief Gets the name of this render pass
          */
-        const std::string_view& GetName() const { return m_Name; }
+        const std::string_view& GetName() const;
 
         /**
          * @brief Equality operator for render passes
@@ -420,28 +210,20 @@ namespace Astral {
     private:
 
         // All attachments created by this render pass
-        std::vector<LocalAttachment> m_LocalAttachments;
-        std::vector<RenderGraphPass*> m_ExplicitDependencies;
+        std::vector<ResourceID> m_AllResourceAccesses;
+        std::vector<RenderPassID> m_ExplicitDependencies;
         Vec3 m_WriteAttachmentDimensions;
 
         // All attachments linked to this render pass
-        std::vector<ExternalResource> m_StandardTextureReadAttachments;
-        std::vector<ExternalResource> m_StandardTextureWriteAttachments;
+        std::vector<ResourceID> m_StandardTextureReads;
+        std::vector<ResourceID> m_StandardTextureWrites;
+        std::vector<ResourceID> m_StorageTextureReads;
+        std::vector<ResourceID> m_StorageTextureWrites;
+        std::vector<ResourceID> m_StorageBufferReads;
+        std::vector<ResourceID> m_StorageBufferWrites;
+        std::vector<ResourceID> m_UniformBufferReads;
+        std::vector<ResourceID> m_UniformBufferWrites;
 
-        // Indices to m_Attachments that organize attachments into their attachment types
-        std::vector<AttachmentIndex> m_ColorAttachments;
-        std::vector<AttachmentIndex> m_ResolveAttachments;
-        AttachmentIndex m_DepthStencilAttachment{NullAttachmentIndex};
-
-        // Other resource types
-        std::vector<RenderPassStorageImageDescription> m_StorageImages;
-        std::vector<RenderPassBufferDescription> m_Buffers;
-        std::vector<ExternalResource> m_ExternalStorageTextureReads;
-        std::vector<ExternalResource> m_ExternalStorageTextureWrites;
-        std::vector<ExternalResource> m_ExternalStorageBufferReads;
-        std::vector<ExternalResource> m_ExternalStorageBufferWrites;
-        std::vector<ExternalResource> m_ExternalUniformBufferReads;
-        std::vector<ExternalResource> m_ExternalUniformBufferWrites;
 
         // Name of render pass that the render pass can be referenced by
         std::string_view m_Name;

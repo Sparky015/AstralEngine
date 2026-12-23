@@ -34,6 +34,9 @@ namespace Astral {
     void DeferredRenderingPath::BuildRenderGraph(RenderGraph& outRenderGraph, UVec2 outputAttachmentDimensions)
     {
         const RendererSettings& rendererSettings = SceneRenderer::GetRendererSettings();
+        uint32 maxFramesInFlight = RendererAPI::GetDevice().GetSwapchain().GetNumberOfImages();
+        outRenderGraph.BeginBuildingRenderGraph(maxFramesInFlight, "World Rendering");
+
 
         AttachmentDescription albedoBufferDescription = {
             .Format = ImageFormat::R8G8B8A8_UNORM,
@@ -95,18 +98,26 @@ namespace Astral {
             .ClearColor = Vec4(1.0, 0.0, 0.0, 1.0)
         };
 
+        ResourceID gBufferAlbedo = outRenderGraph.CreateColorAttachment(albedoBufferDescription, "GBuffer_Albedo", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        ResourceID gBufferMetallic = outRenderGraph.CreateColorAttachment(metallicBufferDescription, "GBuffer_Metallic", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        ResourceID gBufferRoughness = outRenderGraph.CreateColorAttachment(roughnessBufferDescription, "GBuffer_Roughness", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        ResourceID gBufferEmission = outRenderGraph.CreateColorAttachment(emissionBufferDescription, "GBuffer_Emission", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        ResourceID gBufferNormals = outRenderGraph.CreateColorAttachment(normalBufferDescription, "GBuffer_Normals", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        ResourceID gBufferDepth = outRenderGraph.CreateDepthStencilAttachment(depthBufferDescription, "GBuffer_Depth_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+
         RenderGraphPass geometryPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
             "GBuffer Pass",
             [&](RenderGraphPassExecutionContext& renderPassGraphExecutionContext, SharedFrameContext& sharedFrameContext) {
                 m_DeferredGeometryRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
-        geometryPass.CreateColorAttachment(albedoBufferDescription, "GBuffer_Albedo", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        geometryPass.CreateColorAttachment(metallicBufferDescription, "GBuffer_Metallic", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        geometryPass.CreateColorAttachment(roughnessBufferDescription, "GBuffer_Roughness", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        geometryPass.CreateColorAttachment(emissionBufferDescription, "GBuffer_Emission", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        geometryPass.CreateColorAttachment(normalBufferDescription, "GBuffer_Normals", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        geometryPass.CreateDepthStencilAttachment(depthBufferDescription, "GBuffer_Depth_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        geometryPass.WriteStandardTexture(gBufferAlbedo);
+        geometryPass.WriteStandardTexture(gBufferMetallic);
+        geometryPass.WriteStandardTexture(gBufferRoughness);
+        geometryPass.WriteStandardTexture(gBufferEmission);
+        geometryPass.WriteStandardTexture(gBufferNormals);
+        geometryPass.WriteStandardTexture(gBufferDepth);
+        RenderPassID geometryPassID = outRenderGraph.AddPass(geometryPass);
 
 
         AttachmentDescription lightDepthBufferDescription = {
@@ -120,6 +131,8 @@ namespace Astral {
             .LayerCount = (uint32)rendererSettings.NumShadowCascades,
             .TextureType = TextureType::IMAGE_2D_ARRAY
         };
+        ResourceID sunShadowMaps = outRenderGraph.CreateDepthStencilAttachment(lightDepthBufferDescription, "Light_Depth_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+
 
         RenderGraphPass shadowMapPass = RenderGraphPass(
             Vec3(rendererSettings.ShadowMapResolution, rendererSettings.ShadowMapResolution, rendererSettings.NumShadowCascades),
@@ -127,7 +140,8 @@ namespace Astral {
             [&](RenderGraphPassExecutionContext& renderPassGraphExecutionContext, SharedFrameContext& sharedFrameContext) {
                 m_CascadedShadowMapRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
-        shadowMapPass.CreateDepthStencilAttachment(lightDepthBufferDescription, "Light_Depth_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        shadowMapPass.WriteStandardTexture(sunShadowMaps);
+        RenderPassID shadowMapPassID = outRenderGraph.AddPass(shadowMapPass);
 
 
         AttachmentDescription lightingTextureDescription = {
@@ -139,7 +153,7 @@ namespace Astral {
             .FinalLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL,
             .ClearColor = Vec4(0.0, 0.0, 1.0, 1.0)
         };
-
+        ResourceID lightingBuffer = outRenderGraph.CreateColorAttachment(lightingTextureDescription, "Deferred_Lighting_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass lightingPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
@@ -147,16 +161,18 @@ namespace Astral {
             [&](RenderGraphPassExecutionContext& renderPassGraphExecutionContext, SharedFrameContext& sharedFrameContext) {
             m_DeferredLightingRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Albedo", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Metallic", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Roughness", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Emission", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Normals", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&geometryPass, "GBuffer_Depth_Buffer", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.ReadStandardTexture(&shadowMapPass, "Light_Depth_Buffer", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+        lightingPass.ReadStandardTexture(gBufferAlbedo);
+        lightingPass.ReadStandardTexture(gBufferMetallic);
+        lightingPass.ReadStandardTexture(gBufferRoughness);
+        lightingPass.ReadStandardTexture(gBufferEmission);
+        lightingPass.ReadStandardTexture(gBufferNormals);
+        lightingPass.ReadStandardTexture(gBufferDepth);
+        lightingPass.ReadStandardTexture(sunShadowMaps);
 
-        lightingPass.CreateColorAttachment(lightingTextureDescription, "Deferred_Lighting_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        lightingPass.AddDependency(&shadowMapPass);
+        lightingPass.WriteStandardTexture(lightingBuffer);
+        lightingPass.AddDependency(shadowMapPassID);
+        lightingPass.AddDependency(geometryPassID);
+        RenderPassID lightingPassID = outRenderGraph.AddPass(lightingPass);
 
 
         RenderGraphPass environmentMapPass = RenderGraphPass(
@@ -165,9 +181,11 @@ namespace Astral {
             [&](RenderGraphPassExecutionContext& renderPassGraphExecutionContext, SharedFrameContext& sharedFrameContext) {
                 m_EnvironmentMapRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
-        environmentMapPass.WriteStandardTexture(&lightingPass, "Deferred_Lighting_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        environmentMapPass.WriteStandardTexture(&geometryPass, "GBuffer_Depth_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        environmentMapPass.WriteStandardTexture(lightingBuffer);
+        environmentMapPass.WriteStandardTexture(gBufferDepth);
+        environmentMapPass.AddDependency(lightingPassID);
         m_EnvironmentMapRenderPass.SetMSAASampleCount(SampleCount::SAMPLE_1_BIT);
+        RenderPassID environmentMapPassID = outRenderGraph.AddPass(environmentMapPass);
 
         AttachmentDescription toneMappingOutputTextureDescription = {
             .Format = ImageFormat::R8G8B8A8_UNORM,
@@ -178,6 +196,7 @@ namespace Astral {
             .FinalLayout = ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
             .ClearColor = Vec4(0.0, 0.0, 1.0, 1.0)
         };
+        ResourceID tonemappedBuffer = outRenderGraph.CreateColorAttachment(toneMappingOutputTextureDescription, "Tonemapping_Output_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass tonemappingPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
@@ -185,46 +204,26 @@ namespace Astral {
             [&](RenderGraphPassExecutionContext& renderPassGraphExecutionContext, SharedFrameContext& sharedFrameContext) {
                 m_ToneMappingRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
-        tonemappingPass.ReadStandardTexture(&lightingPass, "Deferred_Lighting_Buffer", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        tonemappingPass.CreateColorAttachment(toneMappingOutputTextureDescription, "Tonemapping_Output_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        tonemappingPass.AddDependency(&environmentMapPass);
+        tonemappingPass.ReadStandardTexture(lightingBuffer);
+        tonemappingPass.WriteStandardTexture(tonemappedBuffer);
+        tonemappingPass.AddDependency(environmentMapPassID);
+        RenderPassID tonemappingPassID = outRenderGraph.AddPass(tonemappingPass);
 
-
-        uint32 maxFramesInFlight = RendererAPI::GetDevice().GetSwapchain().GetNumberOfImages();
-        outRenderGraph.BeginBuildingRenderGraph(maxFramesInFlight, "World Rendering");
-
-        switch (rendererSettings.DebugView)
-        {
-            case RendererDebugView::GBUFFER_ALBEDO:
-            case RendererDebugView::GBUFFER_ROUGHNESS:
-            case RendererDebugView::GBUFFER_METALLIC:
-            case RendererDebugView::GBUFFER_EMISSION:
-            case RendererDebugView::GBUFFER_NORMAL:
-                outRenderGraph.AddOutputPass(geometryPass);
-                break;
-            default:
-                outRenderGraph.AddPass(geometryPass);
-                break;
-        }
-
-        outRenderGraph.AddPass(shadowMapPass);
-        outRenderGraph.AddPass(lightingPass);
-        outRenderGraph.AddPass(environmentMapPass);
 
 
         switch (rendererSettings.DebugView)
         {
-            case RendererDebugView::GBUFFER_ALBEDO: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Albedo", outputAttachmentDimensions); break;
-            case RendererDebugView::GBUFFER_ROUGHNESS: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Roughness", outputAttachmentDimensions); break;
-            case RendererDebugView::GBUFFER_METALLIC: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Metallic", outputAttachmentDimensions); break;
-            case RendererDebugView::GBUFFER_EMISSION: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Emission", outputAttachmentDimensions); break;
-            case RendererDebugView::GBUFFER_NORMAL: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Normals", outputAttachmentDimensions); break;
-            case RendererDebugView::DEPTH: outRenderGraph.SetOutputAttachment(geometryPass, "GBuffer_Depth_Buffer", outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_ALBEDO: outRenderGraph.SetOutputAttachment(gBufferAlbedo, outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_ROUGHNESS: outRenderGraph.SetOutputAttachment(gBufferRoughness, outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_METALLIC: outRenderGraph.SetOutputAttachment(gBufferMetallic, outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_EMISSION: outRenderGraph.SetOutputAttachment(gBufferEmission, outputAttachmentDimensions); break;
+            case RendererDebugView::GBUFFER_NORMAL: outRenderGraph.SetOutputAttachment(gBufferNormals, outputAttachmentDimensions); break;
+            case RendererDebugView::DEPTH: outRenderGraph.SetOutputAttachment(gBufferDepth, outputAttachmentDimensions); break;
 
             case RendererDebugView::NONE:
             default:
-                outRenderGraph.AddOutputPass(tonemappingPass);
-                outRenderGraph.SetOutputAttachment(tonemappingPass, "Tonemapping_Output_Buffer", outputAttachmentDimensions); break;
+                outRenderGraph.SetFinalRenderPass(tonemappingPassID);
+                outRenderGraph.SetOutputAttachment(tonemappedBuffer, outputAttachmentDimensions); break;
         }
 
         outRenderGraph.EndBuildingRenderGraph();

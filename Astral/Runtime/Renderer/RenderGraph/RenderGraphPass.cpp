@@ -14,235 +14,152 @@ namespace Astral {
         m_Callback(callback)
     {}
 
-    bool RenderGraphPass::ExternalResource::operator==(const ExternalResource& other) const noexcept
+
+    void RenderGraphPass::ReadStandardTexture(ResourceID resourceID)
     {
-        return OwningPass == other.OwningPass && Name == other.Name && OptimalImageLayout == other.OptimalImageLayout;
+        m_StandardTextureReads.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::ReadStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
+    void RenderGraphPass::WriteStandardTexture(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-            .OptimalImageLayout = optimalImageLayout,
-        };
-
-        m_StandardTextureReadAttachments.push_back(externalAttachment);
+        m_StandardTextureWrites.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::WriteStandardTexture(RenderGraphPass* owningSubpass, const std::string_view& name, ImageLayout optimalImageLayout)
+    void RenderGraphPass::ReadStorageTexture(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-            .OptimalImageLayout = optimalImageLayout,
-        };
-
-        m_StandardTextureWriteAttachments.push_back(externalAttachment);
+        m_StorageTextureReads.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::ReadStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name)
+    void RenderGraphPass::WriteStorageTexture(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalStorageTextureReads.push_back(externalAttachment);
+        m_StorageTextureWrites.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::WriteStorageTexture(RenderGraphPass* owningSubpass, const std::string_view& name)
+    void RenderGraphPass::ReadStorageBuffer(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalStorageTextureWrites.push_back(externalAttachment);
+        m_StorageBufferReads.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::ReadStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    void RenderGraphPass::WriteStorageBuffer(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalStorageBufferReads.push_back(externalAttachment);
+        m_StorageBufferWrites.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::WriteStorageBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    void RenderGraphPass::ReadUniformBuffer(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalStorageBufferWrites.push_back(externalAttachment);
+        m_UniformBufferReads.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::ReadUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    void RenderGraphPass::WriteUniformBuffer(ResourceID resourceID)
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalUniformBufferReads.push_back(externalAttachment);
+        m_UniformBufferWrites.push_back(resourceID);
+        m_AllResourceAccesses.push_back(resourceID);
     }
 
 
-    void RenderGraphPass::WriteUniformBuffer(RenderGraphPass* owningSubpass, const std::string_view& name)
+    const std::vector<RenderPassID>& RenderGraphPass::GetExplicitDependencies() const
     {
-        ExternalResource externalAttachment = {
-            .OwningPass = owningSubpass,
-            .Name = name,
-        };
-
-        m_ExternalUniformBufferWrites.push_back(externalAttachment);
+        return m_ExplicitDependencies;
     }
 
 
-    void RenderGraphPass::CreateColorAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout)
+    Vec3 RenderGraphPass::GetWriteAttachmentDimensions() const
     {
-        LocalAttachment localAttachment = {
-            .AttachmentDescription = attachmentDescription,
-            .Name = name,
-            .OptimalImageLayout = optimalImageLayout,
-            .InitialLayout = attachmentDescription.InitialLayout,
-            .AttachmentType = AttachmentType::COLOR,
-            .LastKnownLayout = attachmentDescription.InitialLayout
-        };
-
-        m_LocalAttachments.push_back(localAttachment);
-
-        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
-        m_ColorAttachments.push_back(attachmentIndex);
+        return m_WriteAttachmentDimensions;
     }
 
 
-    void RenderGraphPass::CreateResolveAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout)
+    const std::string_view& RenderGraphPass::GetName() const
     {
-        LocalAttachment localAttachment = {
-            .AttachmentDescription = attachmentDescription,
-            .Name = name,
-            .OptimalImageLayout = optimalImageLayout,
-            .InitialLayout = attachmentDescription.InitialLayout,
-            .AttachmentType = AttachmentType::RESOLVE,
-            .LastKnownLayout = attachmentDescription.InitialLayout
-        };
-
-        m_LocalAttachments.push_back(localAttachment);
-
-        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
-        m_ResolveAttachments.push_back(attachmentIndex);
+        return m_Name;
     }
 
 
-    void RenderGraphPass::CreateDepthStencilAttachment(const AttachmentDescription& attachmentDescription, const std::string_view& name, ImageLayout optimalImageLayout)
-    {
-        LocalAttachment localAttachment = {
-            .AttachmentDescription = attachmentDescription,
-            .Name = name,
-            .OptimalImageLayout = optimalImageLayout,
-            .InitialLayout = attachmentDescription.InitialLayout,
-            .AttachmentType = AttachmentType::DEPTH_STENCIL,
-            .LastKnownLayout = attachmentDescription.InitialLayout
-        };
-
-        m_LocalAttachments.push_back(localAttachment);
-
-        AttachmentIndex attachmentIndex = m_LocalAttachments.size() - 1;
-        m_DepthStencilAttachment = attachmentIndex;
-    }
-
-
-    void RenderGraphPass::CreateStorageImage(const RenderPassStorageImageDescription& storageImageDescription, const std::string_view& name)
-    {
-        m_StorageImages.push_back(storageImageDescription);
-        m_StorageImages.back().Name = name;
-    }
-
-
-    void RenderGraphPass::CreateStorageBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name)
-    {
-        RenderPassBufferDescription storageBufferDescription = {
-            .Length = size,
-            .MemoryType = memoryType,
-            .Name = name,
-            .BufferType = RenderGraphBufferType::STORAGE
-        };
-
-        m_Buffers.push_back(storageBufferDescription);
-    }
-
-
-    void RenderGraphPass::CreateUniformBuffer(uint32 size, GPUMemoryType memoryType, const std::string_view& name)
-    {
-        RenderPassBufferDescription uniformBufferDescription = {
-            .Length = size,
-            .MemoryType = memoryType,
-            .Name = name,
-            .BufferType = RenderGraphBufferType::UNIFORM
-        };
-
-        m_Buffers.push_back(uniformBufferDescription);
-    }
-
-
-    const std::vector<RenderGraphPass::RenderPassStorageImageDescription>& RenderGraphPass::GetLocalStorageTextures() const
-    {
-        return m_StorageImages;
-    }
-
-
-    const std::vector<RenderGraphPass::RenderPassBufferDescription>& RenderGraphPass::GetLocalBuffers() const
-    {
-        return m_Buffers;
-    }
-
-
-    AttachmentIndex RenderGraphPass::GetLocalResource(const std::string_view& name) const
-    {
-        for (int i = 0; i < m_LocalAttachments.size(); i++)
-        {
-            if (m_LocalAttachments[i].Name == name) { return i; }
-        }
-
-        for (int i = 0; i < m_StorageImages.size(); i++)
-        {
-            if (m_StorageImages[i].Name == name) { return i; }
-        }
-
-        for (int i = 0; i < m_StorageImages.size(); i++)
-        {
-            if (m_Buffers[i].Name == name) { return i; }
-        }
-
-        return NullAttachmentIndex;
-    }
-
-
-    void RenderGraphPass::AddDependency(RenderGraphPass* renderPass)
+    void RenderGraphPass::AddDependency(RenderPassID renderPass)
     {
         m_ExplicitDependencies.push_back(renderPass);
     }
 
 
+    const std::vector<ResourceID>& RenderGraphPass::GetResourceAccesses() const
+    {
+        return m_AllResourceAccesses;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStandardTextureReads() const
+    {
+        return m_StandardTextureReads;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStandardTextureWrites() const
+    {
+        return m_StandardTextureWrites;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStorageTextureReads() const
+    {
+        return m_StorageTextureReads;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStorageTextureWrites() const
+    {
+        return m_StorageTextureWrites;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStorageBufferReads() const
+    {
+        return m_StorageBufferReads;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetStorageBufferWrites() const
+    {
+        return m_StorageBufferWrites;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetUniformBufferReads() const
+    {
+        return m_UniformBufferReads;
+    }
+
+
+    const std::vector<ResourceID>& RenderGraphPass::GetUniformBufferWrites() const
+    {
+        return m_UniformBufferWrites;
+    }
+
+
     bool RenderGraphPass::operator==(const RenderGraphPass& other) const noexcept
     {
-        return m_LocalAttachments == other.m_LocalAttachments &&
-                m_StandardTextureReadAttachments == other.m_StandardTextureReadAttachments &&
-                m_ColorAttachments == other.m_ColorAttachments &&
-                m_ResolveAttachments == other.m_ResolveAttachments &&
-                m_DepthStencilAttachment == other.m_DepthStencilAttachment;
+        return m_AllResourceAccesses == other.m_AllResourceAccesses &&
+                m_StandardTextureReads == other.m_StandardTextureReads &&
+                m_StandardTextureWrites == other.m_StandardTextureWrites &&
+                m_StorageTextureReads == other.m_StorageTextureReads &&
+                m_StorageTextureWrites == other.m_StorageTextureWrites &&
+                m_StorageBufferReads == other.m_StorageBufferReads &&
+                m_StorageBufferWrites == other.m_StorageBufferWrites &&
+                m_UniformBufferReads == other.m_UniformBufferReads &&
+                m_UniformBufferWrites == other.m_UniformBufferWrites;
     }
 
 }

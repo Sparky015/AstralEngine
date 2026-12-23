@@ -36,6 +36,9 @@ namespace Astral {
     void ForwardRenderingPath::BuildRenderGraph(RenderGraph& outRenderGraph, UVec2 outputAttachmentDimensions)
     {
         const RendererSettings& rendererSettings = SceneRenderer::GetRendererSettings();
+        uint32 maxFramesInFlight = RendererAPI::GetDevice().GetSwapchain().GetNumberOfImages();
+        outRenderGraph.BeginBuildingRenderGraph(maxFramesInFlight, "World Rendering");
+
 
         AttachmentDescription depthMSAABufferDescription = {
             .Format = ImageFormat::D32_SFLOAT_S8_UINT,
@@ -47,6 +50,7 @@ namespace Astral {
             .ClearColor = Vec4(1.0, 0.0, 0.0, 1.0),
             .MSAASamples = ForwardMSAASampleCount
         };
+        ResourceID MSAADepth = outRenderGraph.CreateDepthStencilAttachment(depthMSAABufferDescription, "Forward_Depth_MSAA_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass depthPrePass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
@@ -55,7 +59,8 @@ namespace Astral {
                 m_DepthRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
 
-        depthPrePass.CreateDepthStencilAttachment(depthMSAABufferDescription, "Forward_Depth_MSSA_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        depthPrePass.WriteStandardTexture(MSAADepth);
+        RenderPassID depthPrePassID = outRenderGraph.AddPass(depthPrePass);
 
 
         AttachmentDescription shadowMapBufferDescription = {
@@ -69,6 +74,7 @@ namespace Astral {
             .LayerCount = (uint32)rendererSettings.NumShadowCascades,
             .TextureType = TextureType::IMAGE_2D_ARRAY
         };
+        ResourceID sunShadowMaps = outRenderGraph.CreateDepthStencilAttachment(shadowMapBufferDescription, "Shadow_Map_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass shadowMapPass = RenderGraphPass(
             Vec3(rendererSettings.ShadowMapResolution, rendererSettings.ShadowMapResolution, rendererSettings.NumShadowCascades),
@@ -77,7 +83,8 @@ namespace Astral {
                 m_CascadedShadowMapRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
              });
 
-        shadowMapPass.CreateDepthStencilAttachment(shadowMapBufferDescription, "Shadow_Map_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        shadowMapPass.WriteStandardTexture(sunShadowMaps);
+        RenderPassID shadowMapPassID = outRenderGraph.AddPass(shadowMapPass);
 
 
         AttachmentDescription lightingMSAATextureDescription = {
@@ -90,7 +97,7 @@ namespace Astral {
             .ClearColor = Vec4(0.0, 0.0, 0.0, 1.0),
             .MSAASamples = ForwardMSAASampleCount,
         };
-
+        ResourceID MSAALightingBuffer = outRenderGraph.CreateColorAttachment(lightingMSAATextureDescription, "Forward_Lighting_MSAA_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass lightingPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
@@ -99,10 +106,12 @@ namespace Astral {
             m_ForwardLightingRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
 
-        lightingPass.ReadStandardTexture(&shadowMapPass, "Shadow_Map_Buffer", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        lightingPass.CreateColorAttachment(lightingMSAATextureDescription, "Forward_Lighting_MSAA_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        lightingPass.WriteStandardTexture(&depthPrePass, "Forward_Depth_MSSA_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-        lightingPass.AddDependency(&shadowMapPass);
+        lightingPass.ReadStandardTexture(sunShadowMaps);
+        lightingPass.WriteStandardTexture(MSAALightingBuffer);
+        lightingPass.WriteStandardTexture(MSAADepth);
+        lightingPass.AddDependency(shadowMapPassID);
+        lightingPass.AddDependency(depthPrePassID);
+        RenderPassID lightingPassID = outRenderGraph.AddPass(lightingPass);
 
         AttachmentDescription lightingResolveTextureDescription = {
             .Format = ImageFormat::R16G16B16A16_SFLOAT,
@@ -114,6 +123,8 @@ namespace Astral {
             .ClearColor = Vec4(0.0, 0.0, 0.0, 1.0),
         };
 
+        ResourceID lightingBuffer = outRenderGraph.CreateResolveAttachment(lightingResolveTextureDescription, "Forward_Lighting_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+
         RenderGraphPass environmentMapPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
             "Environment Map Pass",
@@ -121,11 +132,12 @@ namespace Astral {
                 m_EnvironmentMapRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
 
-        environmentMapPass.WriteStandardTexture(&lightingPass, "Forward_Lighting_MSAA_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        environmentMapPass.CreateResolveAttachment(lightingResolveTextureDescription, "Forward_Lighting_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        environmentMapPass.WriteStandardTexture(&depthPrePass, "Forward_Depth_MSSA_Buffer", ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        environmentMapPass.WriteStandardTexture(MSAALightingBuffer);
+        environmentMapPass.WriteStandardTexture(lightingBuffer);
+        environmentMapPass.WriteStandardTexture(MSAADepth);
+        environmentMapPass.AddDependency(lightingPassID);
         m_EnvironmentMapRenderPass.SetMSAASampleCount(SampleCount::SAMPLE_4_BIT);
-
+        RenderPassID environmentPassID = outRenderGraph.AddPass(environmentMapPass);
 
         AttachmentDescription toneMappingOutputTextureDescription = {
             .Format = ImageFormat::R8G8B8A8_UNORM,
@@ -136,6 +148,7 @@ namespace Astral {
             .FinalLayout = ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
             .ClearColor = Vec4(0.0, 0.0, 1.0, 1.0)
         };
+        ResourceID tonemappedBuffer = outRenderGraph.CreateColorAttachment(toneMappingOutputTextureDescription, "Tonemapping_Output_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
 
         RenderGraphPass tonemappingPass = RenderGraphPass(
             RenderGraph_ViewportDimensions,
@@ -144,19 +157,14 @@ namespace Astral {
                 m_ToneMappingRenderPass.Execute(renderPassGraphExecutionContext, sharedFrameContext);
             });
 
-        tonemappingPass.ReadStandardTexture(&environmentMapPass, "Forward_Lighting_Buffer", ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        tonemappingPass.CreateColorAttachment(toneMappingOutputTextureDescription, "Tonemapping_Output_Buffer", ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
-        tonemappingPass.AddDependency(&environmentMapPass);
+        tonemappingPass.ReadStandardTexture(lightingBuffer);
+        tonemappingPass.WriteStandardTexture(tonemappedBuffer);
+        tonemappingPass.AddDependency(environmentPassID);
+        RenderPassID tonemappingPassID = outRenderGraph.AddPass(tonemappingPass);
 
 
-        uint32 maxFramesInFlight = RendererAPI::GetDevice().GetSwapchain().GetNumberOfImages();
-        outRenderGraph.BeginBuildingRenderGraph(maxFramesInFlight, "World Rendering");
-        outRenderGraph.AddPass(depthPrePass);
-        outRenderGraph.AddPass(shadowMapPass);
-        outRenderGraph.AddPass(lightingPass);
-        outRenderGraph.AddPass(environmentMapPass);
-        outRenderGraph.AddOutputPass(tonemappingPass);
-        outRenderGraph.SetOutputAttachment(tonemappingPass, "Tonemapping_Output_Buffer", outputAttachmentDimensions);
+        outRenderGraph.SetOutputAttachment(tonemappedBuffer, outputAttachmentDimensions);
+        outRenderGraph.SetFinalRenderPass(tonemappingPassID);
         outRenderGraph.EndBuildingRenderGraph();
     }
 
