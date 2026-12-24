@@ -276,19 +276,30 @@ namespace Astral {
                     executionContext.ViewportSize = m_OutputAttachmentDimensions;
                     executionContext.CommandBuffer = renderPassCommandBuffer;
 
-                    renderPassCommandBuffer->BeginLabel(m_DebugName, Vec4(1.0 , 1.0, 0, 1.0));
+                    if (i == 0)
+                    {
+                        renderPassCommandBuffer->BeginLabel(m_DebugName, Vec4(1.0 , 1.0, 0, 1.0));
+                    }
+
+                    renderPassCommandBuffer->BeginLabel(pass.GetName(), Vec4(1.0 , 0.0, 1.0, 1.0));
+
 
                     // Barriers
                     SynchronizeResources(renderPassCommandBuffer, pass, swapchainImageIndex);
 
-                    renderPassCommandBuffer->BeginLabel(pass.GetName(), Vec4(1.0 , 0.0, 1.0, 1.0));
                     renderPassCommandBuffer->BeginRenderPass(rhiRenderPass, renderPassResource.RenderPassAttachmentResources);
 
                     pass.Execute(executionContext, sharedFrameContext);
 
                     renderPassCommandBuffer->EndRenderPass();
 
+
                     renderPassCommandBuffer->EndLabel();
+
+                    if (i == m_ExecutionOrder.size() - 1)
+                    {
+                        renderPassCommandBuffer->EndLabel();
+                    }
 
                     renderPassCommandBuffer->EndRecording();
                 },
@@ -528,8 +539,8 @@ namespace Astral {
     void RenderGraph::SynchronizeResources(CommandBufferHandle commandBuffer, const RenderGraphPass& pass, uint32 swapchainImageIndex)
     {
         PipelineBarrier pipelineBarrier = {};
-        pipelineBarrier.SourceStageMask = PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-        pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        // pipelineBarrier.SourceStageMask = PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        // pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         pipelineBarrier.DependencyFlags = DependencyFlags::BY_REGION_BIT;
 
 
@@ -542,9 +553,41 @@ namespace Astral {
             const ResourceState& resourceState = m_ResourceStatesByRenderPass[passIndex][resourceID];
 
             ASSERT(resourceState.CurrentAccess != AccessType::NONE, "Render pass states a resource access occurs but dependency tracking states no access occurs!")
-            if (resourceState.CurrentAccess == resourceState.PreviousAccess) { continue; }
+            if (resourceState.CurrentAccess == resourceState.PreviousAccess && resourceState.CurrentAccess == AccessType::READ) { continue; }
 
             const ResourceMapping& resourceMapping = m_ResourceMappings[resourceID];
+
+            AccessFlags sourceAccess = 0;
+            AccessFlags destinationAccess = 0;
+
+            switch (resourceState.PreviousAccess)
+            {
+                case AccessType::READ:
+                    sourceAccess |= ACCESS_FLAGS_SHADER_READ_BIT;
+                    pipelineBarrier.SourceStageMask |= PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+                    break;
+                case AccessType::WRITE:
+                    sourceAccess |= ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_MEMORY_WRITE_BIT;
+                    pipelineBarrier.SourceStageMask |= PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+                    break;
+                case AccessType::NONE:
+                    pipelineBarrier.SourceStageMask |= PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+                    break;
+            }
+
+            switch (resourceState.CurrentAccess)
+            {
+                case AccessType::READ:
+                    destinationAccess |= ACCESS_FLAGS_SHADER_READ_BIT;
+                    pipelineBarrier.DestinationStageMask |= PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+                    break;
+                case AccessType::WRITE:
+                    destinationAccess |= ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_MEMORY_WRITE_BIT;
+                    pipelineBarrier.DestinationStageMask |= PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+                    break;
+                case AccessType::NONE:
+                    break;
+            }
 
 
             if (resourceMapping.ResourceType == ResourceType::STANDARD_TEXTURE)
@@ -570,10 +613,36 @@ namespace Astral {
                     }
                 }
 
+
+                ImageLayout previousLayout;
+
+                if (resourceState.PreviousAccess == AccessType::READ)
+                {
+                    previousLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL;
+                }
+                else if (resourceState.PreviousAccess == AccessType::WRITE)
+                {
+                    // Write access
+
+                    switch (attachmentDesc.AttachmentType)
+                    {
+                        case AttachmentType::COLOR:             previousLayout = ImageLayout::COLOR_ATTACHMENT_OPTIMAL; break;
+                        case AttachmentType::DEPTH_STENCIL:     previousLayout = ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL; break;
+                        case AttachmentType::RESOLVE:           previousLayout = ImageLayout::COLOR_ATTACHMENT_OPTIMAL; break;
+                    }
+                }
+                else
+                {
+                    // No Access
+                    previousLayout = ImageLayout::UNDEFINED;
+                }
+
+
+
                 ImageMemoryBarrier imageMemoryBarrier = {};
-                imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-                imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
-                imageMemoryBarrier.OldLayout = ImageLayout::UNDEFINED;
+                imageMemoryBarrier.SourceAccessMask = sourceAccess;
+                imageMemoryBarrier.DestinationAccessMask = destinationAccess;
+                imageMemoryBarrier.OldLayout = previousLayout;
                 imageMemoryBarrier.NewLayout = optimalLayout;
                 imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
                 imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
@@ -593,9 +662,9 @@ namespace Astral {
                 const TextureHandle& texture = m_StorageTextures[resourceMapping.ResourceIndex][swapchainImageIndex];
 
                 ImageMemoryBarrier imageMemoryBarrier = {};
-                imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-                imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
-                imageMemoryBarrier.OldLayout = ImageLayout::UNDEFINED;
+                imageMemoryBarrier.SourceAccessMask = sourceAccess;
+                imageMemoryBarrier.DestinationAccessMask = destinationAccess;
+                imageMemoryBarrier.OldLayout = ImageLayout::GENERAL;
                 imageMemoryBarrier.NewLayout = ImageLayout::GENERAL;
                 imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
                 imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
@@ -615,8 +684,8 @@ namespace Astral {
                 const BufferHandle& buffer = m_Buffers[resourceMapping.ResourceIndex][swapchainImageIndex];
 
                 BufferMemoryBarrier bufferMemoryBarrier = {};
-                bufferMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_COLOR_ATTACHMENT_WRITE_BIT | ACCESS_FLAGS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-                bufferMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+                bufferMemoryBarrier.SourceAccessMask = sourceAccess;
+                bufferMemoryBarrier.DestinationAccessMask = destinationAccess;
                 bufferMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
                 bufferMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
                 bufferMemoryBarrier.Buffer = buffer;
@@ -625,6 +694,13 @@ namespace Astral {
 
                 pipelineBarrier.BufferMemoryBarriers.push_back(bufferMemoryBarrier);
             }
+        }
+
+        if (pipelineBarrier.BufferMemoryBarriers.size() == 0 &&
+            pipelineBarrier.ImageMemoryBarriers.size() == 0 &&
+            pipelineBarrier.MemoryBarriers.size() == 0)
+        {
+            return;
         }
 
         commandBuffer->SetPipelineBarrier(pipelineBarrier);
