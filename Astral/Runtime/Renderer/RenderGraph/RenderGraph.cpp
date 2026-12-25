@@ -327,6 +327,10 @@ namespace Astral {
         AddRenderGraphResourcesToHold();
 
         m_RenderPassResources.clear();
+        m_AttachmentTextures.clear();
+        m_StorageTextures.clear();
+        m_Buffers.clear();
+
         BuildRenderGraphResources();
     }
 
