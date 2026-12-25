@@ -771,12 +771,16 @@ namespace Astral {
                 localAttachment.AttachmentDescription.InitialLayout = localAttachment.LastKnownLayout;
                 localAttachment.AttachmentDescription.FinalLayout = localAttachment.OptimalImageLayout;
                 localAttachment.LastKnownLayout = localAttachment.AttachmentDescription.FinalLayout;
-                localAttachment.AttachmentDescription.LoadOp = AttachmentLoadOp::LOAD;
 
 
-                if (localAttachment.AttachmentType == AttachmentType::RESOLVE && resourceState.CurrentAccess == AccessType::WRITE)
+                if (m_ResourceStatesByRenderPass[renderPassIndex][resourceID].FirstAccessRenderPass != renderPassIndex)
                 {
-                    localAttachment.AttachmentType = AttachmentType::COLOR; // Force color attachment when using writing
+                    localAttachment.AttachmentDescription.LoadOp = AttachmentLoadOp::LOAD;
+
+                    if (localAttachment.AttachmentType == AttachmentType::RESOLVE && resourceState.CurrentAccess == AccessType::WRITE)
+                    {
+                        localAttachment.AttachmentType = AttachmentType::COLOR; // Force color attachment when using writing
+                    }
                 }
 
 
