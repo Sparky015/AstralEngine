@@ -126,9 +126,9 @@ namespace Astral {
         void SetVSync(bool isVSyncEnabled);
 
 
-        void ComputeEnvironmentIBL();
+        void ComputeEnvironmentIBL(const CommandBufferHandle& commandBuffer);
         void ComputeIrradianceMap(const CommandBufferHandle& commandBuffer);
-        void ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, uint32 mipLevel, UVec2 mipDimensions);
+        void ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, const DescriptorSetHandle& environmentDescriptorSet, uint32 mipLevel, UVec2 mipDimensions);
 
         // Editor
         void DrawEditorUI(CommandBufferHandle commandBuffer, RenderTargetHandle renderTarget);

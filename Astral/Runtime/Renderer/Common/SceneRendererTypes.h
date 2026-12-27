@@ -55,6 +55,11 @@ namespace Astral {
         DescriptorSetHandle ShadowLightMatricesDescriptorSet;
 
         bool IsEnvironmentMapIBLCalculationNeeded;
+
+        std::vector<TextureHandle> TextureHold;
+        std::vector<BufferHandle> BufferHold;
+        std::vector<DescriptorSetHandle> DescriptorSetHold;
+        std::vector<CommandBufferHandle> CommandBufferHold;
     };
 
 
