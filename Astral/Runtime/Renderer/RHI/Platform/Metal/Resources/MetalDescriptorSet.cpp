@@ -63,7 +63,7 @@ namespace Astral {
     }
 
 
-    void MetalDescriptorSet::AddDescriptorImageSampler(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout)
+    void MetalDescriptorSet::AddDescriptorCombinedImageSampler(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout)
     {
         m_NumLogicalBindings++;
 
@@ -87,6 +87,19 @@ namespace Astral {
         m_NumPhysicalBindings += 1;
     }
 
+
+    void MetalDescriptorSet::AddDescriptorSampledImage(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout)
+    {
+        m_NumLogicalBindings++;
+        m_Textures.push_back(textureHandle);
+        m_DescriptorSetLayout.Descriptors.push_back(Descriptor::SAMPLED_IMAGE);
+
+        // Update logical to physical binding map
+        m_LogicalToPhysicalBindingMap.push_back(m_NumPhysicalBindings);
+        m_NumPhysicalBindings += 1;
+    }
+
+
     void MetalDescriptorSet::EndBuildingSet()
     {
         CreateArgumentTable();
@@ -105,7 +118,7 @@ namespace Astral {
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::STORAGE_BUFFER || descriptorAtBinding == Descriptor::UNIFORM_BUFFER)
+            if (IsDescriptorBufferBacked(descriptorAtBinding))
             {
                 bufferIndex++;
             }
@@ -131,12 +144,12 @@ namespace Astral {
         Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::UNIFORM_BUFFER, "Expected existing binding to be a uniform buffer when updating a binding using UpdateUniformBinding")
 
-        // Finds the target binding buffer by counting the number of storage buffers or uniform buffers before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 bufferIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::STORAGE_BUFFER || descriptorAtBinding == Descriptor::UNIFORM_BUFFER)
+            if (IsDescriptorBufferBacked(descriptorAtBinding))
             {
                 bufferIndex++;
             }
@@ -156,18 +169,18 @@ namespace Astral {
     }
 
 
-    void MetalDescriptorSet::UpdateImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, ImageLayout imageLayout)
+    void MetalDescriptorSet::UpdateCombinedImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, ImageLayout imageLayout)
     {
         ASSERT(binding < m_DescriptorSetLayout.Descriptors.size(), "Specified binding is out of range of the existing descriptor set")
         Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::IMAGE_SAMPLER, "Expected existing binding to be a image sampler when updating a binding using UpdateImageSamplerBinding")
 
-        // Finds the target binding buffer by counting the number of image samplers and storage images before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 textureIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::IMAGE_SAMPLER || descriptorAtBinding == Descriptor::STORAGE_IMAGE)
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
             {
                 textureIndex++;
             }
@@ -191,18 +204,18 @@ namespace Astral {
     }
 
 
-    void MetalDescriptorSet::UpdateImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, uint32 mipLevel, ImageLayout imageLayout)
+    void MetalDescriptorSet::UpdateCombinedImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, uint32 mipLevel, ImageLayout imageLayout)
     {
         ASSERT(binding < m_DescriptorSetLayout.Descriptors.size(), "Specified binding is out of range of the existing descriptor set")
         Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::IMAGE_SAMPLER, "Expected existing binding to be a image sampler when updating a binding using UpdateImageSamplerBinding")
 
-        // Finds the target binding buffer by counting the number of image samplers and storage images before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 textureIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::IMAGE_SAMPLER || descriptorAtBinding == Descriptor::STORAGE_IMAGE)
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
             {
                 textureIndex++;
             }
@@ -232,12 +245,12 @@ namespace Astral {
          Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::STORAGE_IMAGE, "Expected existing binding to be a storage image when updating a binding using UpdateStorageImageBinding")
 
-        // Finds the target binding buffer by counting the number of image samplers and storage images before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 textureIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::IMAGE_SAMPLER || descriptorAtBinding == Descriptor::STORAGE_IMAGE)
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
             {
                 textureIndex++;
             }
@@ -245,6 +258,36 @@ namespace Astral {
 
         m_Textures[textureIndex] = newTextureHandle;
         MTL::Texture* texture = (MTL::Texture*)newTextureHandle->GetNativeMipMapImageView(mipLevel);
+        MTL::ResourceID textureResourceID = texture->gpuResourceID();
+
+        // Set binding in argument buffer
+        uint32 physicalBinding = m_LogicalToPhysicalBindingMap[binding];
+        MTL::ResourceID* bufferPointer;
+        m_ArgumentBuffer->MapPointer(reinterpret_cast<void**>(&bufferPointer));
+        bufferPointer[physicalBinding] = textureResourceID;
+        m_ArgumentBuffer->UnmapPointer();
+    }
+
+
+    void MetalDescriptorSet::UpdateSampledImageBinding(uint32 binding, TextureHandle newTextureHandle, ImageLayout imageLayout)
+    {
+        ASSERT(binding < m_DescriptorSetLayout.Descriptors.size(), "Specified binding is out of range of the existing descriptor set")
+        Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
+        ASSERT(descriptorType == Descriptor::SAMPLED_IMAGE, "Expected existing binding to be a storage image when updating a binding using UpdateSampledImageBinding")
+
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
+        uint32 textureIndex = 0;
+        for (size_t i = 0; i < binding; i++)
+        {
+            Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
+            {
+                textureIndex++;
+            }
+        }
+
+        m_Textures[textureIndex] = newTextureHandle;
+        MTL::Texture* texture = (MTL::Texture*)newTextureHandle->GetNativeImageView();
         MTL::ResourceID textureResourceID = texture->gpuResourceID();
 
         // Set binding in argument buffer
@@ -267,7 +310,7 @@ namespace Astral {
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::STORAGE_BUFFER || descriptorAtBinding == Descriptor::UNIFORM_BUFFER)
+            if (IsDescriptorBufferBacked(descriptorAtBinding))
             {
                 bufferIndex++;
             }
@@ -288,7 +331,7 @@ namespace Astral {
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::STORAGE_BUFFER || descriptorAtBinding == Descriptor::UNIFORM_BUFFER)
+            if (IsDescriptorBufferBacked(descriptorAtBinding))
             {
                 bufferIndex++;
             }
@@ -298,18 +341,18 @@ namespace Astral {
     }
 
 
-    TextureHandle MetalDescriptorSet::GetImageSampler(uint32 binding)
+    TextureHandle MetalDescriptorSet::GetCombinedImageSampler(uint32 binding)
     {
         ASSERT(binding < m_DescriptorSetLayout.Descriptors.size(), "Specified binding is out of range of the existing descriptor set")
         Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::IMAGE_SAMPLER, "Expected existing binding to be a image sampler when updating a binding using UpdateImageSamplerBinding")
 
-        // Finds the target binding buffer by counting the number of image samplers and storage images before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 textureIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::IMAGE_SAMPLER || descriptorAtBinding == Descriptor::STORAGE_IMAGE)
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
             {
                 textureIndex++;
             }
@@ -325,12 +368,33 @@ namespace Astral {
          Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
         ASSERT(descriptorType == Descriptor::STORAGE_IMAGE, "Expected existing binding to be a storage image when updating a binding using UpdateStorageImageBinding")
 
-        // Finds the target binding buffer by counting the number of image samplers and storage images before the target binding
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
         uint32 textureIndex = 0;
         for (size_t i = 0; i < binding; i++)
         {
             Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
-            if (descriptorAtBinding == Descriptor::IMAGE_SAMPLER || descriptorAtBinding == Descriptor::STORAGE_IMAGE)
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
+            {
+                textureIndex++;
+            }
+        }
+
+        return m_Textures[textureIndex];
+    }
+
+
+    TextureHandle MetalDescriptorSet::GetSampledImage(uint32 binding)
+    {
+        ASSERT(binding < m_DescriptorSetLayout.Descriptors.size(), "Specified binding is out of range of the existing descriptor set")
+         Descriptor descriptorType = m_DescriptorSetLayout.Descriptors[binding];
+        ASSERT(descriptorType == Descriptor::SAMPLED_IMAGE, "Expected existing binding to be a storage image when updating a binding using GetSampledImage")
+
+        // Finds the target binding buffer by counting the number of texture-backed descriptors before the target binding
+        uint32 textureIndex = 0;
+        for (size_t i = 0; i < binding; i++)
+        {
+            Descriptor descriptorAtBinding = m_DescriptorSetLayout.Descriptors[i];
+            if (IsDescriptorTextureBacked(descriptorAtBinding))
             {
                 textureIndex++;
             }
@@ -418,7 +482,7 @@ namespace Astral {
             {
                 TextureHandle textureHandle = m_Textures[textureIndex];
                 textureIndex++;
-                UpdateImageSamplerBinding(i, textureHandle);
+                UpdateCombinedImageSamplerBinding(i, textureHandle);
             }
             else if (descriptorType == Descriptor::STORAGE_IMAGE)
             {
@@ -427,6 +491,20 @@ namespace Astral {
                 UpdateStorageImageBinding(i, textureHandle, 0, ImageLayout::GENERAL); // Last two arguments do not get used for Metal
             }
         }
+    }
+
+
+    bool MetalDescriptorSet::IsDescriptorTextureBacked(Descriptor descriptor)
+    {
+        return (descriptor == Descriptor::IMAGE_SAMPLER ||
+            descriptor == Descriptor::STORAGE_IMAGE ||
+            descriptor == Descriptor::SAMPLED_IMAGE);
+    }
+
+
+    bool MetalDescriptorSet::IsDescriptorBufferBacked(Descriptor descriptor)
+    {
+        return (descriptor == Descriptor::STORAGE_BUFFER || descriptor == Descriptor::UNIFORM_BUFFER);
     }
 
 }

@@ -291,7 +291,7 @@ namespace Astral {
 
         if (SceneRenderer::GetRendererAPIBackend() == API::Metal)
         {
-            const TextureHandle& textureHandle = descriptorSet->GetCombinedImageSampler(0);
+            const TextureHandle& textureHandle = descriptorSet->GetSampledImage(0);
             return (ImTextureID)textureHandle->GetNativeImage();
         }
         else if (SceneRenderer::GetRendererAPIBackend() == API::Vulkan)
