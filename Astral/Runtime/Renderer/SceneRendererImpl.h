@@ -97,6 +97,12 @@ namespace Astral {
         UVec2 GetViewportSize();
 
         /**
+         * @brief Gets the current frame number of the renderer
+         * @return The current frame number of the renderer
+         */
+        uint64 GetFrameNumber();
+
+        /**
          * @brief Gets the renderer path being used
          * @return The renderer path being used
          */
@@ -126,9 +132,9 @@ namespace Astral {
         void SetVSync(bool isVSyncEnabled);
 
 
-        void ComputeEnvironmentIBL();
+        void ComputeEnvironmentIBL(const CommandBufferHandle& commandBuffer);
         void ComputeIrradianceMap(const CommandBufferHandle& commandBuffer);
-        void ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, uint32 mipLevel, UVec2 mipDimensions);
+        void ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, const DescriptorSetHandle& environmentDescriptorSet, uint32 mipLevel, UVec2 mipDimensions);
 
         // Editor
         void DrawEditorUI(CommandBufferHandle commandBuffer, RenderTargetHandle renderTarget);
@@ -146,6 +152,7 @@ namespace Astral {
         EventPublisher<ViewportResizedEvent> m_ViewportResizedPublisher;
         bool m_IsSceneStarted = false;
         DescriptorSetHandle m_CurrentViewportTexture;
+        uint64 m_CurrentFrameNumber = -1; // -1 on the unsigned number is really big number but adding one should wrap to zero
 
         UVec2 m_ViewportSize{};
 

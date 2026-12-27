@@ -90,6 +90,13 @@ namespace Astral {
         return RendererAPI::s_RendererCommands->GetRendererDebugStats();
     }
 
+
+    uint64 SceneRenderer::GetFrameNumber()
+    {
+        return m_Renderer->GetFrameNumber();
+    }
+
+
     RendererType SceneRenderer::GetRendererType()
     {
         return m_Renderer->GetType();

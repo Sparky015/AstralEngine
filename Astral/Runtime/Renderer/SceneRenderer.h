@@ -91,6 +91,12 @@ namespace Astral {
         static const RendererDebugStats& GetRendererDebugStats();
 
         /**
+         * @brief Gets the current frame number of the renderer
+         * @return The current frame number of the renderer
+         */
+        static uint64 GetFrameNumber();
+
+        /**
          * @brief Gets the renderer path being used
          * @return The renderer path being used
          */

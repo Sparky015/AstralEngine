@@ -246,6 +246,8 @@ set(METAL_RHI_FILES
     Renderer/RHI/Platform/Metal/MetalRendererCommands.h
     Debug/ImGui/ImGuiDependencies/imgui_impl_metal4.mm
     Debug/ImGui/ImGuiDependencies/imgui_impl_metal4.h
+    Renderer/RHI/Platform/Metal/MetalCaptureSharedManager.cpp
+    Renderer/RHI/Platform/Metal/MetalCaptureSharedManager.h
 )
 
 set(D3D12_RHI_FILES

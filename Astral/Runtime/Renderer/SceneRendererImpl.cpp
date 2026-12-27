@@ -101,6 +101,8 @@ namespace Astral {
     void SceneRendererImpl::BeginSceneSubmission(const SceneDescription& sceneDescription)
     {
         PROFILE_SCOPE("SceneRenderer::BeginScene")
+        m_CurrentFrameNumber++;
+
         Device& device = RendererAPI::GetDevice();
         Swapchain& swapchain = device.GetSwapchain();
 
@@ -120,6 +122,15 @@ namespace Astral {
         SharedFrameContext& frameContext = m_FrameContexts[m_CurrentFrameIndex];
         frameContext.SceneRenderTarget = renderTarget;
 
+
+        // Clear holds
+        frameContext.TextureHold.clear();
+        frameContext.BufferHold.clear();
+        frameContext.DescriptorSetHold.clear();
+        frameContext.CommandBufferHold.clear();
+
+
+        // Update per-frame scene data
         SceneData sceneData = {
             .CameraViewProjection = sceneDescription.Camera.GetViewProjectionMatrix(),
             .CameraView = sceneDescription.Camera.GetViewMatrix(),
@@ -466,11 +477,6 @@ namespace Astral {
 
 
 
-        if (frameContext.IsEnvironmentMapIBLCalculationNeeded)
-        {
-            ComputeEnvironmentIBL();
-        }
-
         uiPassCommandBuffer->Reset();
         uiPassCommandBuffer->BeginRecording();
 
@@ -483,6 +489,17 @@ namespace Astral {
         uiPassCommandBuffer->EndRecording();
 
         std::vector<CommandBufferHandle> finalCommandBufferBatch = {};
+
+        if (frameContext.IsEnvironmentMapIBLCalculationNeeded)
+        {
+            CommandBufferHandle environmentMapIBLCommandBuffer = device.AllocateCommandBuffer();
+            environmentMapIBLCommandBuffer->BeginRecording();
+            ComputeEnvironmentIBL(environmentMapIBLCommandBuffer);
+            environmentMapIBLCommandBuffer->EndRecording();
+            finalCommandBufferBatch.push_back(environmentMapIBLCommandBuffer);
+            frameContext.CommandBufferHold.push_back(environmentMapIBLCommandBuffer);
+        }
+
         for (const CommandBufferHandle& renderPassCommandBuffer : renderPassCommandBuffers)
         {
             finalCommandBufferBatch.push_back(renderPassCommandBuffer);
@@ -521,7 +538,7 @@ namespace Astral {
     }
 
 
-    void SceneRendererImpl::ComputeEnvironmentIBL()
+    void SceneRendererImpl::ComputeEnvironmentIBL(const CommandBufferHandle& commandBuffer)
     {
         PROFILE_SCOPE("SceneRendererImpl::ComputeEnvironmentIBL")
 
@@ -529,7 +546,7 @@ namespace Astral {
 
         // -------------- Compute Irradiance -------------------------------------------------
 
-        RendererAPI::ExecuteOneTimeAndBlock([this](CommandBufferHandle asyncCommandBuffer){ ComputeIrradianceMap(asyncCommandBuffer); });
+       ComputeIrradianceMap(commandBuffer);
 
 
         // -------------- Compute Prefiltered Environment -------------------------------------------------
@@ -540,13 +557,53 @@ namespace Astral {
 
         for (uint32 mipLevel = 0; mipLevel < totalMipLevels; mipLevel++)
         {
-            m_EnvironmentMapStorageImagesSet->UpdateStorageImageBinding(2, frameContext.EnvironmentMap->PrefilteredEnvironment, mipLevel, ImageLayout::GENERAL);
+            // Create new descriptor set to change the mip level on the prefiltered environment map
+            DescriptorSetHandle environmentMap = RendererAPI::GetDevice().CreateDescriptorSet();
+            environmentMap->BeginBuildingSet();
+            environmentMap->AddDescriptorImageSampler(frameContext.EnvironmentMap->Environment, ShaderStage::COMPUTE);
+            environmentMap->AddDescriptorStorageImage(frameContext.EnvironmentMap->Irradiance, ShaderStage::COMPUTE, ImageLayout::GENERAL);
+            environmentMap->AddDescriptorStorageImage(frameContext.EnvironmentMap->PrefilteredEnvironment, ShaderStage::COMPUTE, ImageLayout::GENERAL);
+            environmentMap->EndBuildingSet();
+            environmentMap->UpdateStorageImageBinding(2, frameContext.EnvironmentMap->PrefilteredEnvironment, mipLevel, ImageLayout::GENERAL);
+            frameContext.DescriptorSetHold.push_back(environmentMap);
+
             UVec2 mipDimensions = UVec2(mipWidth, mipHeight);
-            RendererAPI::ExecuteOneTimeAndBlock([&](CommandBufferHandle asyncCommandBuffer){ ComputePrefilteredEnvironmentMap(asyncCommandBuffer, mipLevel, mipDimensions); });
+            ComputePrefilteredEnvironmentMap(commandBuffer, environmentMap, mipLevel, mipDimensions);
             if (mipWidth > 1)  { mipWidth /= 2; }
             if (mipHeight > 1) { mipHeight /= 2; }
         }
         frameContext.IsEnvironmentMapIBLCalculationNeeded = false;
+
+
+        PipelineBarrier pipelineBarrier = {};
+        pipelineBarrier.SourceStageMask = PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        pipelineBarrier.DestinationStageMask = PIPELINE_STAGE_VERTEX_SHADER_BIT | PIPELINE_STAGE_FRAGMENT_SHADER_BIT | PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        pipelineBarrier.DependencyFlags = DependencyFlags::BY_REGION_BIT;
+
+        std::array<TextureHandle, 2> barrierTextures = {frameContext.EnvironmentMap->Irradiance, frameContext.EnvironmentMap->PrefilteredEnvironment};
+
+        for (const TextureHandle& texture : barrierTextures)
+        {
+            ImageMemoryBarrier imageMemoryBarrier = {};
+            imageMemoryBarrier.SourceAccessMask = ACCESS_FLAGS_MEMORY_WRITE_BIT;
+            imageMemoryBarrier.DestinationAccessMask = ACCESS_FLAGS_SHADER_READ_BIT;
+            imageMemoryBarrier.OldLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.NewLayout = ImageLayout::GENERAL;
+            imageMemoryBarrier.SourceQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
+            imageMemoryBarrier.Image = texture;
+            imageMemoryBarrier.ImageSubresourceRange = {
+                .AspectMask = texture->GetImageAspect(),
+                .BaseMipLevel = 0,
+                .LevelCount = texture->GetNumMipLevels(),
+                .BaseArrayLayer = 0,
+                .LayerCount = texture->GetNumLayers()
+            };
+
+            pipelineBarrier.ImageMemoryBarriers.push_back(imageMemoryBarrier);
+        }
+
+        commandBuffer->SetPipelineBarrier(pipelineBarrier);
     }
 
 
@@ -569,7 +626,7 @@ namespace Astral {
         PipelineStateCache& pipelineStateCache = RendererAPI::GetContext().GetPipelineStateCache();
 
         ShaderHandle irradianceCalcShader = registry.CreateAsset<Shader>("Shaders/ComputeIrradianceMap.comp");
-        ;
+
         PipelineStateHandle computePipeline = pipelineStateCache.GetComputePipeline(irradianceCalcShader, m_EnvironmentMapStorageImagesSet, {});
         commandBuffer->BindPipeline(computePipeline);
         commandBuffer->BindDescriptorSet(m_EnvironmentMapStorageImagesSet, 0);
@@ -600,7 +657,7 @@ namespace Astral {
     };
 
 
-    void SceneRendererImpl::ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, uint32 mipLevel, UVec2 mipDimensions)
+    void SceneRendererImpl::ComputePrefilteredEnvironmentMap(const CommandBufferHandle& commandBuffer, const DescriptorSetHandle& environmentDescriptorSet, uint32 mipLevel, UVec2 mipDimensions)
     {
         PROFILE_SCOPE("SceneRendererImpl::ComputePrefilteredEnvironmentMap")
 
@@ -613,9 +670,9 @@ namespace Astral {
 
         ShaderHandle prefilterCalcShader = registry.CreateAsset<Shader>("Shaders/ComputePrefilteredEnvironmentMap.comp");
 
-        PipelineStateHandle computePipeline = pipelineStateCache.GetComputePipeline(prefilterCalcShader, m_EnvironmentMapStorageImagesSet, {});
+        PipelineStateHandle computePipeline = pipelineStateCache.GetComputePipeline(prefilterCalcShader, environmentDescriptorSet, {});
         commandBuffer->BindPipeline(computePipeline);
-        commandBuffer->BindDescriptorSet(m_EnvironmentMapStorageImagesSet, 0);
+        commandBuffer->BindDescriptorSet(environmentDescriptorSet, 0);
 
         uint32 mipWidth = mipDimensions.x;
         uint32 mipHeight = mipDimensions.y;
@@ -883,6 +940,12 @@ namespace Astral {
     UVec2 SceneRendererImpl::GetViewportSize()
     {
         return m_ViewportSize;
+    }
+
+
+    uint64 SceneRendererImpl::GetFrameNumber()
+    {
+        return m_CurrentFrameNumber;
     }
 
 

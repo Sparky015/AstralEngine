@@ -223,6 +223,7 @@ namespace Astral {
         MTL::Device* m_Device;
         MTL4::CommandBuffer* m_CommandBuffer;
         MTL4::CommandAllocator* m_CommandAllocator;
+        NS::AutoreleasePool* m_CommandBufferRecordingAutoreleasePool;
 
         MTL4::ComputeCommandEncoder* m_ComputeCommandEncoder;
         MTL4::RenderCommandEncoder* m_RenderCommandEncoder;

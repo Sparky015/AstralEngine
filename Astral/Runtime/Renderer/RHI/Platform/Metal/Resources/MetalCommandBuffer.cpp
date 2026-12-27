@@ -59,6 +59,7 @@ namespace Astral {
 
     void MetalCommandBuffer::BeginRecording()
     {
+        m_CommandBufferRecordingAutoreleasePool = NS::AutoreleasePool::alloc()->init();
         m_CommandBuffer->beginCommandBuffer(m_CommandAllocator);
     }
 
@@ -76,6 +77,9 @@ namespace Astral {
         m_ActiveEncodingType = EncodingType::NONE;
 
         m_CommandBuffer->endCommandBuffer();
+
+        m_CommandBufferRecordingAutoreleasePool->drain();
+        m_CommandBufferRecordingAutoreleasePool = nullptr;
     }
 
 
@@ -539,7 +543,7 @@ namespace Astral {
 
     void MetalCommandBuffer::EndComputeEncoder()
     {
-        FlushQueuePipelineBarrier(m_RenderCommandEncoder);
+        FlushQueuePipelineBarrier(m_ComputeCommandEncoder);
 
         m_ComputeCommandEncoder->endEncoding();
         m_ComputeCommandEncoder = nullptr;
