@@ -548,6 +548,15 @@ namespace Astral {
             deviceFeatures12.shaderOutputLayer = VK_TRUE;
         }
 
+        if (m_PhysicalDevice.features12.bufferDeviceAddress == VK_FALSE)
+        {
+            AE_WARN("Vulkan: Buffer Device Addresses are not supported!")
+        }
+        else
+        {
+            deviceFeatures12.bufferDeviceAddress = VK_TRUE;
+        }
+
         if (m_PhysicalDevice.features13.dynamicRendering == VK_FALSE)
         {
             AE_WARN("Vulkan: Dynamic Rendering is not supported!")

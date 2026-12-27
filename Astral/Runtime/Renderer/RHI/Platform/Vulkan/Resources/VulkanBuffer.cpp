@@ -350,7 +350,7 @@ namespace Astral {
             .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
             .pNext = nullptr,
             .size = length,
-            .usage = vkBufferUsageFlags,
+            .usage = vkBufferUsageFlags | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
             .sharingMode = VK_SHARING_MODE_EXCLUSIVE
         };
 
@@ -366,8 +366,16 @@ namespace Astral {
 
         uint32_t memoryTypeIndex = GetMemoryTypeIndex(memoryRequirements.memoryTypeBits);
 
+        VkMemoryAllocateFlagsInfo memoryAllocateFlagsInfo = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
+            .pNext = nullptr,
+            .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
+            .deviceMask = 0
+        };
+
         VkMemoryAllocateInfo memoryAllocationInfo = {
             .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .pNext = &memoryAllocateFlagsInfo,
             .allocationSize = memoryRequirements.size,
             .memoryTypeIndex = memoryTypeIndex
         };
