@@ -65,7 +65,7 @@ namespace Astral {
 
 
         PipelineStateCache& pipelineStateCache = RendererAPI::GetContext().GetPipelineStateCache();
-        m_CurrentViewportTexture = m_FrameContexts[1].OffscreenDescriptorSet;
+        m_CurrentViewportTexture = m_FrameContexts[0].OffscreenDescriptorSet;
 
         Engine::Get().GetRendererManager().GetContext().InitImGuiForAPIBackend(m_ImGuiRenderPass);
 
