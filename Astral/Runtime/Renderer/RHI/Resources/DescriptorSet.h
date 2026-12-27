@@ -21,7 +21,8 @@ namespace Astral {
         STORAGE_BUFFER,
         UNIFORM_BUFFER,
         IMAGE_SAMPLER,
-        STORAGE_IMAGE
+        STORAGE_IMAGE,
+        SAMPLED_IMAGE
     };
 
     /**
@@ -64,12 +65,12 @@ namespace Astral {
         virtual void AddDescriptorUniformBuffer(BufferHandle bufferHandle, ShaderStage shaderStage) = 0;
 
         /**
-         * @brief Adds a sampled image descriptor to the descriptor set
+         * @brief Adds a combined image sampler descriptor to the descriptor set
          * @param textureHandle The combined image-sampler to bind in the descriptor set
          * @param bindStage The shader stage to make the binding active for
          * @param imageLayout The image layout that the sampled image will be in when accessed through the descriptor set
          */
-        virtual void AddDescriptorImageSampler(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
+        virtual void AddDescriptorCombinedImageSampler(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
 
         /**
          * @brief Adds a storage image descriptor to the descriptor set
@@ -78,6 +79,14 @@ namespace Astral {
          * @param imageLayout The image layout that the storage image will be in when accessed through the descriptor set
          */
         virtual void AddDescriptorStorageImage(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
+
+        /**
+         * @brief Adds a sampled image descriptor to the descriptor set
+         * @param textureHandle The image to bind in the descriptor set
+         * @param bindStage The shader stage to make the binding active for
+         * @param imageLayout The image layout that the storage image will be in when accessed through the descriptor set
+         */
+        virtual void AddDescriptorSampledImage(TextureHandle textureHandle, ShaderStage bindStage, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
 
         /**
          * @brief Indicates the end of building a descriptor set
@@ -104,7 +113,7 @@ namespace Astral {
          * @param binding The binding to update
          * @param textureHandle The new combined image-sampler to bind in the descriptor set
          */
-        virtual void UpdateImageSamplerBinding(uint32 binding, TextureHandle textureHandle, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
+        virtual void UpdateCombinedImageSamplerBinding(uint32 binding, TextureHandle textureHandle, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
 
         /**
          * @brief Updates the descriptor set with a new combined image-sampler at the given binding
@@ -113,7 +122,7 @@ namespace Astral {
          * @param mipLevel The mip level of the new texture to use
          * @param imageLayout The image layout that the combined image-sampler will be in when accessed through the descriptor set
          */
-        virtual void UpdateImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, uint32 mipLevel, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
+        virtual void UpdateCombinedImageSamplerBinding(uint32 binding, TextureHandle newTextureHandle, uint32 mipLevel, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
 
         /**
          * @brief Updates the descriptor set with a new storage image at the given binding
@@ -123,6 +132,14 @@ namespace Astral {
          * @param imageLayout The image layout that the storage image will be in when accessed through the descriptor set
          */
         virtual void UpdateStorageImageBinding(uint32 binding, TextureHandle newTextureHandle, uint32 mipLevel, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
+
+        /**
+         * @brief Updates the descriptor set with a new sampled image at the given binding
+         * @param binding The binding to update
+         * @param newTextureHandle The new sampled image to bind in the descriptor set
+         * @param imageLayout The image layout that the sampled image will be in when accessed through the descriptor set
+         */
+        virtual void UpdateSampledImageBinding(uint32 binding, TextureHandle newTextureHandle, ImageLayout imageLayout = ImageLayout::SHADER_READ_ONLY_OPTIMAL) = 0;
 
         /**
          * @brief Gets the storage buffer at the given binding
@@ -143,7 +160,7 @@ namespace Astral {
          * @param binding The binding where the selected combined image-sampler is
          * @return The combined image-sampler at the given binding
          */
-        virtual TextureHandle GetImageSampler(uint32 binding) = 0;
+        virtual TextureHandle GetCombinedImageSampler(uint32 binding) = 0;
 
         /**
          * @brief Gets the storage image at the given binding
@@ -151,6 +168,13 @@ namespace Astral {
          * @return The storage image at the given binding
          */
         virtual TextureHandle GetStorageImage(uint32 binding) = 0;
+
+        /**
+         * @brief Gets the sampled image at the given binding
+         * @param binding The binding where the selected sampled image is
+         * @return The sampled image at the given binding
+         */
+        virtual TextureHandle GetSampledImage(uint32 binding) = 0;
 
         /**
          * @brief Gets the descriptor layout of the descriptor set

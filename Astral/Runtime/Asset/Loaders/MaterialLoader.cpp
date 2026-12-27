@@ -70,7 +70,7 @@ namespace Astral {
 
                 TextureHandle textureMap = registry.CreateAsset<Texture>(textureMapPath);
                 material->Textures.push_back(textureMap);
-                descriptorSetHandle->AddDescriptorImageSampler(textureMap, ShaderStage::FRAGMENT);
+                descriptorSetHandle->AddDescriptorCombinedImageSampler(textureMap, ShaderStage::FRAGMENT);
             }
 
             descriptorSetHandle->EndBuildingSet();

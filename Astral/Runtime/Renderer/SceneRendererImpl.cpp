@@ -157,7 +157,7 @@ namespace Astral {
         if (sceneDescription.EnvironmentMap)
         {
             frameContext.EnvironmentMap = sceneDescription.EnvironmentMap;
-            frameContext.EnvironmentMapDescriptorSet->UpdateImageSamplerBinding(0, sceneDescription.EnvironmentMap->PrefilteredEnvironment, ImageLayout::GENERAL);
+            frameContext.EnvironmentMapDescriptorSet->UpdateCombinedImageSamplerBinding(0, sceneDescription.EnvironmentMap->PrefilteredEnvironment, ImageLayout::GENERAL);
 
             if (!sceneDescription.EnvironmentMap->Irradiance)
             {
@@ -175,7 +175,7 @@ namespace Astral {
 
                 m_EnvironmentMapStorageImagesSet = device.CreateDescriptorSet();
                 m_EnvironmentMapStorageImagesSet->BeginBuildingSet();
-                m_EnvironmentMapStorageImagesSet->AddDescriptorImageSampler(frameContext.EnvironmentMap->Environment, ShaderStage::COMPUTE);
+                m_EnvironmentMapStorageImagesSet->AddDescriptorCombinedImageSampler(frameContext.EnvironmentMap->Environment, ShaderStage::COMPUTE);
                 m_EnvironmentMapStorageImagesSet->AddDescriptorStorageImage(frameContext.EnvironmentMap->Irradiance, ShaderStage::COMPUTE, ImageLayout::GENERAL);
                 m_EnvironmentMapStorageImagesSet->AddDescriptorStorageImage(frameContext.EnvironmentMap->PrefilteredEnvironment, ShaderStage::COMPUTE, ImageLayout::GENERAL);
                 m_EnvironmentMapStorageImagesSet->EndBuildingSet();
@@ -183,7 +183,7 @@ namespace Astral {
                 frameContext.IsEnvironmentMapIBLCalculationNeeded = true;
             }
 
-            frameContext.EnvironmentMapDescriptorSet->UpdateImageSamplerBinding(1, sceneDescription.EnvironmentMap->Irradiance, ImageLayout::GENERAL);
+            frameContext.EnvironmentMapDescriptorSet->UpdateCombinedImageSamplerBinding(1, sceneDescription.EnvironmentMap->Irradiance, ImageLayout::GENERAL);
         }
 
 
@@ -291,7 +291,7 @@ namespace Astral {
 
         if (SceneRenderer::GetRendererAPIBackend() == API::Metal)
         {
-            const TextureHandle& textureHandle = descriptorSet->GetImageSampler(0);
+            const TextureHandle& textureHandle = descriptorSet->GetCombinedImageSampler(0);
             return (ImTextureID)textureHandle->GetNativeImage();
         }
         else if (SceneRenderer::GetRendererAPIBackend() == API::Vulkan)
@@ -388,7 +388,7 @@ namespace Astral {
 
             context.OffscreenDescriptorSet = device.CreateDescriptorSet();
             context.OffscreenDescriptorSet->BeginBuildingSet();
-            context.OffscreenDescriptorSet->AddDescriptorImageSampler(context.OffscreenRenderTarget, ShaderStage::FRAGMENT);
+            context.OffscreenDescriptorSet->AddDescriptorSampledImage(context.OffscreenRenderTarget, ShaderStage::FRAGMENT);
             context.OffscreenDescriptorSet->EndBuildingSet();
 
 
@@ -438,9 +438,9 @@ namespace Astral {
 
             context.EnvironmentMapDescriptorSet = device.CreateDescriptorSet();
             context.EnvironmentMapDescriptorSet->BeginBuildingSet();
-            context.EnvironmentMapDescriptorSet->AddDescriptorImageSampler(environmentMap->PrefilteredEnvironment, ShaderStage::FRAGMENT, ImageLayout::GENERAL);
-            context.EnvironmentMapDescriptorSet->AddDescriptorImageSampler(environmentMap->Irradiance, ShaderStage::FRAGMENT, ImageLayout::GENERAL);
-            context.EnvironmentMapDescriptorSet->AddDescriptorImageSampler(brdfLut, ShaderStage::FRAGMENT);
+            context.EnvironmentMapDescriptorSet->AddDescriptorCombinedImageSampler(environmentMap->PrefilteredEnvironment, ShaderStage::FRAGMENT, ImageLayout::GENERAL);
+            context.EnvironmentMapDescriptorSet->AddDescriptorCombinedImageSampler(environmentMap->Irradiance, ShaderStage::FRAGMENT, ImageLayout::GENERAL);
+            context.EnvironmentMapDescriptorSet->AddDescriptorCombinedImageSampler(brdfLut, ShaderStage::FRAGMENT);
             context.EnvironmentMapDescriptorSet->EndBuildingSet();
             std::string environmentMapDescriptorSetName = std::string("Environment_Map_Descriptor_Set_") + std::to_string(i);
             RendererAPI::NameObject(context.EnvironmentMapDescriptorSet, environmentMapDescriptorSetName);
@@ -458,7 +458,7 @@ namespace Astral {
         SharedFrameContext& context = m_FrameContexts[0];
         m_EnvironmentMapStorageImagesSet = device.CreateDescriptorSet();
         m_EnvironmentMapStorageImagesSet->BeginBuildingSet();
-        m_EnvironmentMapStorageImagesSet->AddDescriptorImageSampler(context.EnvironmentMap->Environment, ShaderStage::COMPUTE);
+        m_EnvironmentMapStorageImagesSet->AddDescriptorCombinedImageSampler(context.EnvironmentMap->Environment, ShaderStage::COMPUTE);
         m_EnvironmentMapStorageImagesSet->AddDescriptorStorageImage(context.EnvironmentMap->Irradiance, ShaderStage::COMPUTE, ImageLayout::GENERAL);
         m_EnvironmentMapStorageImagesSet->AddDescriptorStorageImage(context.EnvironmentMap->PrefilteredEnvironment, ShaderStage::COMPUTE, ImageLayout::GENERAL);
         m_EnvironmentMapStorageImagesSet->EndBuildingSet();
@@ -560,7 +560,7 @@ namespace Astral {
             // Create new descriptor set to change the mip level on the prefiltered environment map
             DescriptorSetHandle environmentMap = RendererAPI::GetDevice().CreateDescriptorSet();
             environmentMap->BeginBuildingSet();
-            environmentMap->AddDescriptorImageSampler(frameContext.EnvironmentMap->Environment, ShaderStage::COMPUTE);
+            environmentMap->AddDescriptorCombinedImageSampler(frameContext.EnvironmentMap->Environment, ShaderStage::COMPUTE);
             environmentMap->AddDescriptorStorageImage(frameContext.EnvironmentMap->Irradiance, ShaderStage::COMPUTE, ImageLayout::GENERAL);
             environmentMap->AddDescriptorStorageImage(frameContext.EnvironmentMap->PrefilteredEnvironment, ShaderStage::COMPUTE, ImageLayout::GENERAL);
             environmentMap->EndBuildingSet();
@@ -739,7 +739,7 @@ namespace Astral {
             renderTargetImageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
             renderTargetImageMemoryBarrier.Image = renderTarget->GetAsTexture();
             renderTargetImageMemoryBarrier.ImageSubresourceRange = {
-                .AspectMask = offscreenRenderTarget->GetImageAspect(),
+                .AspectMask = renderTarget->GetAsTexture()->GetImageAspect(),
                 .BaseMipLevel = 0,
                 .LevelCount = 1,
                 .BaseArrayLayer = 0,
@@ -799,7 +799,7 @@ namespace Astral {
             renderTargetImageMemoryBarrier.DestinationQueueFamilyIndex = QueueFamilyIgnored;
             renderTargetImageMemoryBarrier.Image = renderTarget->GetAsTexture();
             renderTargetImageMemoryBarrier.ImageSubresourceRange = {
-                .AspectMask = offscreenRenderTarget->GetImageAspect(),
+                .AspectMask = renderTarget->GetAsTexture()->GetImageAspect(),
                 .BaseMipLevel = 0,
                 .LevelCount = 1,
                 .BaseArrayLayer = 0,
@@ -916,7 +916,7 @@ namespace Astral {
             std::string offscreenRenderTargetName = std::string("Offscreen_Render_Target_") + std::to_string(i);
             RendererAPI::NameObject(frameContext.OffscreenRenderTarget, offscreenRenderTargetName);
 
-            frameContext.OffscreenDescriptorSet->UpdateImageSamplerBinding(0, frameContext.OffscreenRenderTarget);
+            frameContext.OffscreenDescriptorSet->UpdateSampledImageBinding(0, frameContext.OffscreenRenderTarget);
         }
 
         uint32 nextFrameIndex = (m_CurrentFrameIndex + 1) % 3;

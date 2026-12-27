@@ -19,8 +19,8 @@ namespace Astral {
         Ref<CubeLUT> toneMappingLUT = registry.CreateAsset<CubeLUT>("LUTs/ACEScg_to_sRGB_RRT_ODT.cube");
         m_RTT_ODT_LUT_DescriptorSet = RendererAPI::GetDevice().CreateDescriptorSet();
         m_RTT_ODT_LUT_DescriptorSet->BeginBuildingSet();
-        m_RTT_ODT_LUT_DescriptorSet->AddDescriptorImageSampler(toneMappingLUT->LUT3D, ShaderStage::FRAGMENT);
-        m_RTT_ODT_LUT_DescriptorSet->AddDescriptorImageSampler(toneMappingLUT->Shaper1D, ShaderStage::FRAGMENT);
+        m_RTT_ODT_LUT_DescriptorSet->AddDescriptorCombinedImageSampler(toneMappingLUT->LUT3D, ShaderStage::FRAGMENT);
+        m_RTT_ODT_LUT_DescriptorSet->AddDescriptorCombinedImageSampler(toneMappingLUT->Shaper1D, ShaderStage::FRAGMENT);
         m_RTT_ODT_LUT_DescriptorSet->EndBuildingSet();
     }
 

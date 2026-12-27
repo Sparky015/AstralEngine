@@ -1135,7 +1135,7 @@ namespace Astral {
 
                         ResourceID attachmentTextureResourceIndex = resourceMapping.ResourceIndex;
                         const TextureHandle& attachmentTexture = m_AttachmentTextures[attachmentTextureResourceIndex][i];
-                        passResources[i].DescriptorSet->AddDescriptorImageSampler(attachmentTexture, ShaderStage::ALL);
+                        passResources[i].DescriptorSet->AddDescriptorCombinedImageSampler(attachmentTexture, ShaderStage::ALL);
                         break;
                     }
 

@@ -161,7 +161,7 @@ namespace Astral {
             meshComponent.Material->DescriptorSet->BeginBuildingSet();
             for (const TextureHandle& textureMap : meshComponent.Material->Textures)
             {
-                meshComponent.Material->DescriptorSet->AddDescriptorImageSampler(textureMap, ShaderStage::FRAGMENT);
+                meshComponent.Material->DescriptorSet->AddDescriptorCombinedImageSampler(textureMap, ShaderStage::FRAGMENT);
             }
             meshComponent.Material->DescriptorSet->EndBuildingSet();
 

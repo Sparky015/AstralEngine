@@ -1110,11 +1110,11 @@ namespace Astral {
 
         materialRef->DescriptorSet = DescriptorSet::CreateDescriptorSet();
         materialRef->DescriptorSet->BeginBuildingSet();
-        materialRef->DescriptorSet->AddDescriptorImageSampler(baseColor, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(metallic, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(roughness, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(emission, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(normals, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(baseColor, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(metallic, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(roughness, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(emission, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(normals, ShaderStage::FRAGMENT);
         materialRef->DescriptorSet->EndBuildingSet();
 
         return materialRef;
@@ -1227,10 +1227,10 @@ namespace Astral {
 
         materialRef->DescriptorSet = DescriptorSet::CreateDescriptorSet();
         materialRef->DescriptorSet->BeginBuildingSet();
-        materialRef->DescriptorSet->AddDescriptorImageSampler(baseColor, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(aoRoughnessMetallicPacked, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(emission, ShaderStage::FRAGMENT);
-        materialRef->DescriptorSet->AddDescriptorImageSampler(normals, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(baseColor, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(aoRoughnessMetallicPacked, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(emission, ShaderStage::FRAGMENT);
+        materialRef->DescriptorSet->AddDescriptorCombinedImageSampler(normals, ShaderStage::FRAGMENT);
         materialRef->DescriptorSet->EndBuildingSet();
 
         return materialRef;
