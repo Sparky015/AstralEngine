@@ -63,7 +63,10 @@ namespace Astral {
 
         if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR) { return nullptr; }
 
-        m_RenderTargets[imageIndex]->SetSyncPrimatives(m_RenderCompleteSemaphores[m_CurrentSemaphorePairIndex], m_ImageAvailableSemaphores[m_CurrentSemaphorePairIndex], m_Fences[m_CurrentSemaphorePairIndex]);
+
+        // For RenderCompleteSemaphore, the presentation engine needs to be done with the semaphore to use it again, which is only guaranteed after you manage to reacquire the matching swapchain image.
+        // The fence and image available semaphore are both only managed and used within the application itself.
+        m_RenderTargets[imageIndex]->SetSyncPrimatives(m_RenderCompleteSemaphores[imageIndex], m_ImageAvailableSemaphores[m_CurrentSemaphorePairIndex], m_Fences[m_CurrentSemaphorePairIndex]);
 
         m_CurrentSemaphorePairIndex++;
         if (m_CurrentSemaphorePairIndex == 3) { m_CurrentSemaphorePairIndex = 0; }
