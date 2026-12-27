@@ -13,7 +13,8 @@ namespace Astral {
 
     MetalRenderTarget::MetalRenderTarget(const MetalRenderTargetDesc& desc) :
         m_Device(desc.Device),
-        m_Drawable(desc.Drawable)
+        m_Drawable(desc.Drawable),
+        m_RenderCompleteSharedEvent(desc.RenderCompleteSharedEvent)
     {
         MetalDrawableOwnedTextureDesc textureDesc = {
             .Device = m_Device,
@@ -64,8 +65,7 @@ namespace Astral {
 
     void* MetalRenderTarget::GetFence()
     {
-        // Not applicable in Metal
-        return nullptr;
+        return m_RenderCompleteSharedEvent;
     }
 
 

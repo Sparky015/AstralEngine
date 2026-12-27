@@ -9,6 +9,7 @@
 #include "Renderer/RHI/Resources/Swapchain.h"
 
 #include "QuartzCore/CAMetalLayer.hpp"
+#include "Metal/Metal.hpp"
 
 namespace Astral {
 
@@ -25,7 +26,7 @@ namespace Astral {
     {
     public:
         MetalSwapchain(const MetalSwapchainDesc& metalSwapchainDesc);
-        ~MetalSwapchain() override = default;
+        ~MetalSwapchain() override;
 
         /**
          * @brief Acquires the next image from the CAMetalLayer
@@ -72,8 +73,20 @@ namespace Astral {
 
     private:
 
+        /**
+         * @brief Creates shared events (fences) for the swapchain images
+         */
+        void CreateSharedEvents();
+
+        /**
+         * @brief Destroy shared events (fences)
+         */
+        void DestroySharedEvents();
+
         MTL::Device* m_Device;
         CA::MetalLayer* m_CAMetalLayer;
+        std::vector<MTL::SharedEvent*> m_SharedEvents;
+        uint32 m_NextSharedEventIndex;
     };
 
 }

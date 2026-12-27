@@ -58,8 +58,14 @@ namespace Astral {
         MTL::Drawable* drawable = (MTL::Drawable*)renderTargetHandle->GetNativeImage();
         MTL4::CommandBuffer* commandBuffer = (MTL4::CommandBuffer*)commandBufferHandle->GetNativeHandle();
 
+        MTL::SharedEvent* renderCompleteSharedEvent = (MTL::SharedEvent*)renderTargetHandle->GetFence();
+        uint64 currentFrameNumber = SceneRenderer::GetFrameNumber();
+
         MTL4::CommitOptions* commitOptions = MTL4::CommitOptions::alloc()->init();
-        commitOptions->addFeedbackHandler([this, commandBuffer](MTL4::CommitFeedback* commitFeedback) {
+        commitOptions->addFeedbackHandler([this, commandBuffer, renderCompleteSharedEvent, currentFrameNumber](MTL4::CommitFeedback* commitFeedback) {
+
+            renderCompleteSharedEvent->setSignaledValue(currentFrameNumber + 1); // Add one to make the frame number 1-based instead of 0-based (which the Metal swapchain class expects)
+            
             std::unique_lock lock(m_ActiveCommandBufferTrackingLock);
 
             if (m_ActiveCommandBuffers.contains(commandBuffer))
@@ -146,10 +152,14 @@ namespace Astral {
             mtlCommandBuffers.push_back(vkCommandBuffer);
         }
 
-        MTL::Drawable* drawable = (MTL::Drawable*)renderTargetHandle->GetNativeImage();
+        MTL::SharedEvent* renderCompleteSharedEvent = (MTL::SharedEvent*)renderTargetHandle->GetFence();
+        uint64 currentFrameNumber = SceneRenderer::GetFrameNumber();
 
         MTL4::CommitOptions* commitOptions = MTL4::CommitOptions::alloc()->init();
-        commitOptions->addFeedbackHandler([this, mtlCommandBuffers](MTL4::CommitFeedback* commitFeedback) {
+        commitOptions->addFeedbackHandler([this, mtlCommandBuffers, renderCompleteSharedEvent, currentFrameNumber](MTL4::CommitFeedback* commitFeedback) {
+
+            renderCompleteSharedEvent->setSignaledValue(currentFrameNumber + 1); // Add one to make the frame number 1-based instead of 0-based (which the Metal swapchain class expects)
+
             std::unique_lock lock(m_ActiveCommandBufferTrackingLock);
 
             for (MTL4::CommandBuffer* mtlCommandBuffer : mtlCommandBuffers)
@@ -177,6 +187,8 @@ namespace Astral {
             m_ActiveCommandBuffers.insert(mtlCommandBuffer);
         }
         lock.unlock();
+
+        MTL::Drawable* drawable = (MTL::Drawable*)renderTargetHandle->GetNativeImage();
 
         m_Queue->wait(drawable);
         m_Queue->commit(mtlCommandBuffers.data(), mtlCommandBuffers.size(), commitOptions);

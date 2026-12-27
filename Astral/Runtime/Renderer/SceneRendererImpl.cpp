@@ -101,6 +101,8 @@ namespace Astral {
     void SceneRendererImpl::BeginSceneSubmission(const SceneDescription& sceneDescription)
     {
         PROFILE_SCOPE("SceneRenderer::BeginScene")
+        m_CurrentFrameNumber++;
+
         Device& device = RendererAPI::GetDevice();
         Swapchain& swapchain = device.GetSwapchain();
 
@@ -938,6 +940,12 @@ namespace Astral {
     UVec2 SceneRendererImpl::GetViewportSize()
     {
         return m_ViewportSize;
+    }
+
+
+    uint64 SceneRendererImpl::GetFrameNumber()
+    {
+        return m_CurrentFrameNumber;
     }
 
 

@@ -21,6 +21,7 @@ namespace Astral {
     {
         MTL::Device* Device;
         CA::MetalDrawable* Drawable;
+        MTL::SharedEvent* RenderCompleteSharedEvent;
     };
 
     /**
@@ -104,6 +105,7 @@ namespace Astral {
 
         MTL::Device* m_Device;
         CA::MetalDrawable* m_Drawable;
+        MTL::SharedEvent* m_RenderCompleteSharedEvent;
 
         TextureHandle m_DrawableTexture;
     };
