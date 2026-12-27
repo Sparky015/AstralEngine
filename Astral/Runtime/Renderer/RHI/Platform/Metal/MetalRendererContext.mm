@@ -192,9 +192,6 @@ namespace Astral {
 
         nsWindow.contentView.layer = caMetalLayer;
         nsWindow.contentView.wantsLayer = YES;
-
-        NSView* nsView = nsWindow.contentView;
-        nsView.layer = caMetalLayer;
     }
 
 
